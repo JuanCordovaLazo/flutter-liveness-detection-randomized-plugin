@@ -66,12 +66,12 @@ class _HomeViewState extends State<HomeView> {
               icon: const Icon(Icons.camera_alt_rounded),
               onPressed: () async {
                 final config = _getTestConfig();
-                final String? response =
+                final result =
                     await FlutterLivenessDetectionRandomizedPlugin.instance
                         .livenessDetection(context: context, config: config);
                 if (mounted) {
                   setState(() {
-                    imgPath = response;
+                    imgPath = result.imagePath;
                   });
                 }
               },
@@ -134,7 +134,6 @@ class _HomeViewState extends State<HomeView> {
           cameraResolution: ResolutionPreset.medium,
           imageQuality: 100,
           isEnableMaxBrightness: true,
-          durationLivenessVerify: 45,
           showDurationUiText: false,
           startWithInfoScreen: true,
           useCustomizedLabel: false,
@@ -153,7 +152,6 @@ class _HomeViewState extends State<HomeView> {
           cameraResolution: ResolutionPreset.medium,
           imageQuality: 85,
           isEnableMaxBrightness: true,
-          durationLivenessVerify: 30,
           showDurationUiText: false,
           startWithInfoScreen: false,
           useCustomizedLabel: false,
@@ -168,7 +166,6 @@ class _HomeViewState extends State<HomeView> {
           cameraResolution: ResolutionPreset.high,
           imageQuality: 100,
           isEnableMaxBrightness: true,
-          durationLivenessVerify: 60,
           showDurationUiText: false,
           startWithInfoScreen: false,
           useCustomizedLabel: false,
@@ -183,7 +180,6 @@ class _HomeViewState extends State<HomeView> {
           cameraResolution: ResolutionPreset.medium,
           imageQuality: 90,
           isEnableMaxBrightness: true,
-          durationLivenessVerify: 45,
           showDurationUiText: false,
           startWithInfoScreen: true,
           useCustomizedLabel: true,
@@ -207,7 +203,6 @@ class _HomeViewState extends State<HomeView> {
           cameraResolution: ResolutionPreset.low,
           imageQuality: 70,
           isEnableMaxBrightness: true,
-          durationLivenessVerify: 30,
           showDurationUiText: false,
           startWithInfoScreen: false,
           useCustomizedLabel: true,
@@ -230,7 +225,6 @@ class _HomeViewState extends State<HomeView> {
           cameraResolution: ResolutionPreset.low,
           imageQuality: 50,
           isEnableMaxBrightness: true,
-          durationLivenessVerify: 20,
           showDurationUiText: true,
           startWithInfoScreen: true,
           useCustomizedLabel: false,
@@ -247,7 +241,6 @@ class _HomeViewState extends State<HomeView> {
           cameraResolution: ResolutionPreset.medium,
           imageQuality: 80,
           isEnableMaxBrightness: false,
-          durationLivenessVerify: 40,
           showDurationUiText: false,
           startWithInfoScreen: false,
           useCustomizedLabel: false,
@@ -262,7 +255,6 @@ class _HomeViewState extends State<HomeView> {
           cameraResolution: ResolutionPreset.high,
           imageQuality: 95,
           isEnableMaxBrightness: true,
-          durationLivenessVerify: 50,
           showDurationUiText: true,
           startWithInfoScreen: true,
           useCustomizedLabel: true,
@@ -288,7 +280,6 @@ class _HomeViewState extends State<HomeView> {
           cameraResolution: ResolutionPreset.medium,
           imageQuality: 90,
           isEnableMaxBrightness: true,
-          durationLivenessVerify: 45,
           startWithInfoScreen: true,
           useCustomizedLabel: true,
           mustShuffle: false,
@@ -311,7 +302,6 @@ class _HomeViewState extends State<HomeView> {
           cameraResolution: ResolutionPreset.medium,
           imageQuality: 90,
           isEnableMaxBrightness: true,
-          durationLivenessVerify: 45,
           startWithInfoScreen: true,
           useCustomizedLabel: true,
           mustShuffle: true,
@@ -334,7 +324,6 @@ class _HomeViewState extends State<HomeView> {
           cameraResolution: ResolutionPreset.medium,
           imageQuality: 90,
           isEnableMaxBrightness: true,
-          durationLivenessVerify: 45,
           startWithInfoScreen: true,
           useCustomizedLabel: true,
           mustShuffle: true,
@@ -362,7 +351,6 @@ class _HomeViewState extends State<HomeView> {
           cameraResolution: ResolutionPreset.medium,
           imageQuality: 90,
           isEnableMaxBrightness: true,
-          durationLivenessVerify: 45,
           startWithInfoScreen: true,
           useCustomizedLabel: true,
           mustShuffle: true,
@@ -386,7 +374,6 @@ class _HomeViewState extends State<HomeView> {
           cameraResolution: ResolutionPreset.medium,
           imageQuality: 90,
           isEnableMaxBrightness: true,
-          durationLivenessVerify: 45,
           startWithInfoScreen: true,
           useCustomizedLabel: true,
           mustShuffle: false,
@@ -413,7 +400,6 @@ class _HomeViewState extends State<HomeView> {
           maxWidth: 1024,
           maxHeight: 1024,
           isEnableMaxBrightness: true,
-          durationLivenessVerify: 45,
           startWithInfoScreen: true,
           useCustomizedLabel: false,
           enableCooldownOnFailure: false,

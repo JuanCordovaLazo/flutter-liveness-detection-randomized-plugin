@@ -56,16 +56,19 @@ class _LivenessDetectionScreenState extends State<LivenessDetectionView> {
   int _cameraIndex = 0;
   bool _isBusy = false;
   bool _isTakingPicture = false;
-  Timer? _timerToDetectFace;
+  Timer? _backstopTimer;
+  Timer? _gestureTimer;
 
   // Detection state variables
   late bool _isInfoStepCompleted;
   bool _isProcessingStep = false;
   bool _faceDetectedState = false;
+  bool _isFinishing = false;
   List<LivenessDetectionStepItem> _shuffledSteps = [];
   DateTime? _lookForwardHoldStartedAt;
   XFile? _capturedChallengeImage;
   int _faceLossFrameCount = 0;
+  int _lastGestureIndex = 0;
   DateTime? _lastFrameProcessedAt;
 
   // Brightness Screen
@@ -153,8 +156,10 @@ class _LivenessDetectionScreenState extends State<LivenessDetectionView> {
 
   @override
   void dispose() {
-    _timerToDetectFace?.cancel();
-    _timerToDetectFace = null;
+    _backstopTimer?.cancel();
+    _backstopTimer = null;
+    _gestureTimer?.cancel();
+    _gestureTimer = null;
     _cameraController?.dispose();
 
     if (widget.config.isEnableMaxBrightness) {
@@ -219,13 +224,81 @@ class _LivenessDetectionScreenState extends State<LivenessDetectionView> {
       _cameraController?.startImageStream(_processCameraImage);
       setState(() {});
     });
-    _startFaceDetectionTimer();
+    _startBackstopTimer();
+    _armGestureTimer();
   }
 
-  void _startFaceDetectionTimer() {
-    _timerToDetectFace = Timer(
-      Duration(seconds: widget.config.durationLivenessVerify ?? 45),
-      () => _onDetectionCompleted(imgToReturn: null),
+  /// Presupuesto total del intento: una ventana por gesto más un margen.
+  Duration get _cycleBudget {
+    return LivenessCycleTiming.backstop(
+      stepCount: _getStepsToUse().length,
+      secondsPerGesture: widget.config.secondsPerGesture,
+    );
+  }
+
+  void _startBackstopTimer() {
+    _backstopTimer?.cancel();
+    _backstopTimer = Timer(_cycleBudget, _onBackstopExpired);
+  }
+
+  /// Rearma la ventana del gesto vigente. Se cancela y se vuelve a armar cada
+  /// vez que el gesto actual cambia.
+  void _armGestureTimer() {
+    _gestureTimer?.cancel();
+    _gestureTimer = Timer(
+      LivenessCycleTiming.gestureWindow(widget.config.secondsPerGesture),
+      _onGestureTimeout,
+    );
+  }
+
+  /// Un gesto que no se resuelve dentro de su ventana cuenta como intento
+  /// fallido y arranca un ciclo nuevo.
+  Future<void> _onGestureTimeout() async {
+    if (!mounted || _isFinishing) return;
+
+    if (!widget.config.enableCooldownOnFailure) {
+      // Sin conteo no hay bloqueo: el ciclo se reinicia igual, pero el
+      // backstop vigente sigue siendo lo que acota el intento.
+      _restartCycle(resetsBackstop: false);
+      return;
+    }
+
+    final state = await LivenessCooldownService.instance
+        .recordFailedAttempt();
+    if (!mounted || _isFinishing) return;
+
+    if (state.isInCooldown) {
+      _onDetectionCompleted(
+        failure: LivenessDetectionFailure.blocked,
+        remainingCooldown: state.remainingCooldownTime,
+      );
+      return;
+    }
+
+    _restartCycle(resetsBackstop: true);
+  }
+
+  /// El backstop acota los reinicios que no consumen intento (pérdida de
+  /// rostro) para que un ciclo no pueda prolongarse indefinidamente.
+  Future<void> _onBackstopExpired() async {
+    if (!mounted || _isFinishing) return;
+
+    if (!widget.config.enableCooldownOnFailure) {
+      _onDetectionCompleted(failure: LivenessDetectionFailure.backstopExpired);
+      return;
+    }
+
+    final state = await LivenessCooldownService.instance
+        .recordFailedAttempt();
+    if (!mounted || _isFinishing) return;
+
+    _onDetectionCompleted(
+      failure: state.isInCooldown
+          ? LivenessDetectionFailure.blocked
+          : LivenessDetectionFailure.backstopExpired,
+      remainingCooldown: state.isInCooldown
+          ? state.remainingCooldownTime
+          : Duration.zero,
     );
   }
 
@@ -308,13 +381,17 @@ class _LivenessDetectionScreenState extends State<LivenessDetectionView> {
             );
 
         if (shouldReset) {
-          _resetSteps();
+          _restartCycle(resetsBackstop: false);
           _setFaceDetectedState(false);
         }
       } else {
         _faceLossFrameCount = 0;
         _setFaceDetectedState(true);
         final currentIndex = _stepsKey.currentState?.currentIndex ?? 0;
+        if (currentIndex != _lastGestureIndex) {
+          _lastGestureIndex = currentIndex;
+          _armGestureTimer();
+        }
         List<LivenessDetectionStepItem> currentSteps = _getStepsToUse();
         if (currentIndex < currentSteps.length) {
           _detectFace(face: faces.first, step: currentSteps[currentIndex].step);
@@ -322,7 +399,7 @@ class _LivenessDetectionScreenState extends State<LivenessDetectionView> {
       }
     } else {
       _resetLookForwardHold();
-      _resetSteps();
+      _restartCycle(resetsBackstop: false);
     }
 
     _isBusy = false;
@@ -383,6 +460,7 @@ class _LivenessDetectionScreenState extends State<LivenessDetectionView> {
   }
 
   Future<void> _completeStep({required LivenessDetectionStep step}) async {
+    _gestureTimer?.cancel();
     final bool shouldCaptureOnThisStep = _shouldCaptureOnThisStep(step);
 
     if (shouldCaptureOnThisStep) {
@@ -392,9 +470,16 @@ class _LivenessDetectionScreenState extends State<LivenessDetectionView> {
     await _stepsKey.currentState?.nextPage();
 
     _stopProcessing();
+
+    if (!_isLastEffectiveStep(step)) {
+      _lastGestureIndex =
+          _stepsKey.currentState?.currentIndex ?? _lastGestureIndex;
+      _armGestureTimer();
+    }
   }
 
   Future<void> _takePicture({bool continueFlow = false}) async {
+    _gestureTimer?.cancel();
     try {
       if (_cameraController == null || _isTakingPicture) return;
 
@@ -460,11 +545,31 @@ class _LivenessDetectionScreenState extends State<LivenessDetectionView> {
     await _takePicture();
   }
 
-  void _onDetectionCompleted({XFile? imgToReturn}) async {
-    _timerToDetectFace?.cancel();
-    _timerToDetectFace = null;
+  void _onDetectionCompleted({
+    XFile? imgToReturn,
+    LivenessDetectionFailure? failure,
+    Duration remainingCooldown = Duration.zero,
+  }) async {
+    if (_isFinishing) return;
+    _isFinishing = true;
+
+    _backstopTimer?.cancel();
+    _backstopTimer = null;
+    _gestureTimer?.cancel();
+    _gestureTimer = null;
 
     final String? imgPath = imgToReturn?.path;
+
+    final LivenessDetectionResult result;
+    if (imgPath != null) {
+      result = LivenessDetectionResult.completed(imgPath);
+    } else if (failure == LivenessDetectionFailure.blocked) {
+      result = LivenessDetectionResult.blocked(remainingCooldown);
+    } else {
+      result = LivenessDetectionResult.failed(
+        failure ?? LivenessDetectionFailure.cancelled,
+      );
+    }
 
     if (imgPath != null) {
       final File imageFile = File(imgPath);
@@ -475,28 +580,43 @@ class _LivenessDetectionScreenState extends State<LivenessDetectionView> {
     if (widget.config.isEnableSnackBar) {
       final snackBar = SnackBar(
         content: Text(
-          imgToReturn == null
-              ? 'Verification of liveness detection failed, please try again. (Exceeds time limit ${widget.config.durationLivenessVerify ?? 45} second.)'
-              : 'Verification of liveness detection success!',
+          imgPath != null
+              ? 'Verification of liveness detection success!'
+              : 'Verification of liveness detection failed, please try again. '
+                    '(Exceeds time limit ${_cycleBudget.inSeconds} second.)',
         ),
       );
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(snackBar);
     }
     if (!mounted) return;
-    Navigator.of(context).pop(imgPath);
+    Navigator.of(context).pop(result);
   }
 
-  void _resetSteps() {
-    _resetLookForwardHold();
-    _capturedChallengeImage = null;
-    _faceLossFrameCount = 0;
+  /// Reinicia el ciclo re-barajando el orden de los gestos.
+  ///
+  /// `resetsBackstop` distingue un intento nuevo (gesto fallido) de un
+  /// reinicio que no consume intento (pérdida de rostro), que debe seguir
+  /// acotado por el backstop ya vigente.
+  void _restartCycle({required bool resetsBackstop}) {
+    if (!mounted) return;
 
-    if (_stepsKey.currentState?.currentIndex != 0) {
-      _stepsKey.currentState?.reset();
+    _gestureTimer?.cancel();
+
+    setState(() {
+      _initializeShuffledSteps();
+      _resetLookForwardHold();
+      _capturedChallengeImage = null;
+      _faceLossFrameCount = 0;
+      _lastGestureIndex = 0;
+    });
+
+    _stepsKey.currentState?.reset();
+
+    if (resetsBackstop) {
+      _startBackstopTimer();
     }
-
-    if (mounted) setState(() {});
+    _armGestureTimer();
   }
 
   void _startProcessing() {
@@ -536,7 +656,7 @@ class _LivenessDetectionScreenState extends State<LivenessDetectionView> {
         _isInfoStepCompleted
             ? _buildDetectionBody()
             : LivenessDetectionTutorialScreen(
-                duration: widget.config.durationLivenessVerify ?? 45,
+                duration: _cycleBudget.inSeconds,
                 isDarkMode: widget.config.isDarkMode,
                 onStartTap: () {
                   if (mounted) setState(() => _isInfoStepCompleted = true);
@@ -562,7 +682,7 @@ class _LivenessDetectionScreenState extends State<LivenessDetectionView> {
         ),
         LivenessDetectionStepOverlayWidget(
           cameraController: _cameraController,
-          duration: widget.config.durationLivenessVerify,
+          duration: _cycleBudget.inSeconds,
           showDurationUiText: widget.config.showDurationUiText,
           isDarkMode: widget.config.isDarkMode,
           isFaceDetected: _faceDetectedState,

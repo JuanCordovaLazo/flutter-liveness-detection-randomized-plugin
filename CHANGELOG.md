@@ -1,3 +1,29 @@
+# 1.4.0 🚀
+
+## Breaking Changes
+
+- `livenessDetection()` now returns `LivenessDetectionResult` instead of `String?`, so callers can tell a captured photo from a cancellation, a failed cycle and a local block
+- `durationLivenessVerify` is deprecated and ignored: the cycle budget is derived from `secondsPerGesture` and the number of steps
+
+## New Features
+
+- `secondsPerGesture` (default: 5) sets the window each gesture has to be resolved once it becomes the current one
+- A gesture that exceeds its window counts as a failed attempt and starts a new cycle with a re-shuffled gesture order
+- A per-attempt backstop derived from the step count and `secondsPerGesture` plus a margin bounds restarts that do not consume an attempt
+- `LivenessDetectionResult` exposes `completed`, `failed(reason)` and `blocked(remainingCooldown)`
+
+## Improvements
+
+- Failed attempts are recorded when a gesture fails, not when the flow returns empty, so a single failure is never counted twice
+- Cancelling the flow no longer consumes an attempt
+- The overlay countdown now shows the budget derived from the gesture windows instead of an independent timer
+
+## Tests
+
+- Added coverage for the gesture window and backstop derivation, the result variants, re-shuffling between cycles, and the attempt/block rules
+
+---
+
 # 1.3.1 🚀
 
 ## New Features

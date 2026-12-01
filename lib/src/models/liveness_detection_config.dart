@@ -4,7 +4,18 @@ import 'package:flutter_liveness_detection_randomized_plugin/src/models/liveness
 
 class LivenessDetectionConfig {
   final bool startWithInfoScreen;
+
+  /// Deprecado. El presupuesto del intento se deriva de
+  /// `secondsPerGesture * pasos + margen` (ver `LivenessCycleTiming`).
+  @Deprecated(
+    'The cycle budget is derived from secondsPerGesture and the step count. '
+    'This value is ignored.',
+  )
   final int? durationLivenessVerify;
+
+  /// Ventana, en segundos, para resolver cada gesto desde que pasa a ser el
+  /// gesto vigente.
+  final int secondsPerGesture;
   final bool showDurationUiText;
   final bool useCustomizedLabel;
   final LivenessDetectionLabelModel? customizedLabel;
@@ -32,7 +43,12 @@ class LivenessDetectionConfig {
 
   LivenessDetectionConfig({
     this.startWithInfoScreen = false,
+    @Deprecated(
+      'The cycle budget is derived from secondsPerGesture and the step count. '
+      'This value is ignored.',
+    )
     this.durationLivenessVerify = 45,
+    this.secondsPerGesture = 5,
     this.showDurationUiText = false,
     this.useCustomizedLabel = false,
     this.customizedLabel,
@@ -68,5 +84,9 @@ class LivenessDetectionConfig {
        assert(
          maxHeight == null || maxHeight > 0,
          'maxHeight must be greater than 0',
+       ),
+       assert(
+         secondsPerGesture > 0,
+         'secondsPerGesture must be greater than 0',
        );
 }

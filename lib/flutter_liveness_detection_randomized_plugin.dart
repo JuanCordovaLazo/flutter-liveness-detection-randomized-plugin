@@ -10,7 +10,12 @@ class FlutterLivenessDetectionRandomizedPlugin {
     return _thresholds;
   }
 
-  Future<String?> livenessDetection({
+  /// Ejecuta un intento de verificación facial.
+  ///
+  /// El conteo de intentos fallidos ocurre dentro de la vista, en el momento en
+  /// que un gesto falla; acá sólo se resetea el contador cuando el intento
+  /// termina con foto. Un intento cancelado no consume intento.
+  Future<LivenessDetectionResult> livenessDetection({
     required BuildContext context,
     required LivenessDetectionConfig config,
   }) async {
@@ -19,40 +24,46 @@ class FlutterLivenessDetectionRandomizedPlugin {
         maxFailedAttempts: config.maxFailedAttempts,
         cooldownMinutes: config.cooldownMinutes,
       );
-      final cooldownState = await LivenessCooldownService.instance.getCooldownState();
-      if (cooldownState.isInCooldown && context.mounted) {
-        await Navigator.of(context).push(
-          MaterialPageRoute(
-            builder: (context) => LivenessCooldownWidget(
-              cooldownState: cooldownState,
-              isDarkMode: config.isDarkMode,
-              maxFailedAttempts: config.maxFailedAttempts,
+      final cooldownState = await LivenessCooldownService.instance
+          .getCooldownState();
+      if (cooldownState.isInCooldown) {
+        if (context.mounted) {
+          await Navigator.of(context).push(
+            MaterialPageRoute(
+              builder: (context) => LivenessCooldownWidget(
+                cooldownState: cooldownState,
+                isDarkMode: config.isDarkMode,
+                maxFailedAttempts: config.maxFailedAttempts,
+              ),
             ),
-          ),
+          );
+        }
+        return LivenessDetectionResult.blocked(
+          cooldownState.remainingCooldownTime,
         );
-        return null;
       }
     }
 
-    if (!context.mounted) return null;
-    
-    final String? capturedFacePath = await Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (context) => LivenessDetectionView(
-          config: config,
-        ),
+    if (!context.mounted) {
+      return const LivenessDetectionResult.failed(
+        LivenessDetectionFailure.cancelled,
+      );
+    }
+
+    final result = await Navigator.of(context).push<LivenessDetectionResult>(
+      MaterialPageRoute<LivenessDetectionResult>(
+        builder: (context) => LivenessDetectionView(config: config),
       ),
     );
 
-    if (config.enableCooldownOnFailure) {
-      if (capturedFacePath != null) {
-        await LivenessCooldownService.instance.recordSuccessfulAttempt();
-      } else {
-        await LivenessCooldownService.instance.recordFailedAttempt();
-      }
+    if (config.enableCooldownOnFailure && result?.isCompleted == true) {
+      await LivenessCooldownService.instance.recordSuccessfulAttempt();
     }
 
-    return capturedFacePath;
+    return result ??
+        const LivenessDetectionResult.failed(
+          LivenessDetectionFailure.cancelled,
+        );
   }
 
   Future<String?> getPlatformVersion() {
