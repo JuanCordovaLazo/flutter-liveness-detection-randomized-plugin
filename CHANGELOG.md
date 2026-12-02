@@ -1,3 +1,17 @@
+# 1.7.0 🚀
+
+## Breaking Changes
+
+- The whole-attempt budget (the internal backstop that ended a cycle after `steps x window + margin`) is removed, together with `attemptTimeoutMessageText` and the `attemptTimeout` failure reason. It only existed to bound restarts that did not consume an attempt, and once every failure charges one, the per-gesture window always expires first, so it could never fire
+- `LivenessCycleTiming.backstop` is renamed to `estimatedDuration` and is now only a UI estimate
+- `LivenessDetectionFailure.backstopExpired` is replaced by `cameraUnavailable`
+
+## Improvements
+
+- The retry prompt is the single thing that ends an attempt, so the flow has one bound instead of two competing ones
+
+---
+
 # 1.6.0 🚀
 
 ## Breaking Changes

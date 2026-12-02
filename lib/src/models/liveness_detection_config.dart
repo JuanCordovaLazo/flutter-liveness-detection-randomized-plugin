@@ -64,9 +64,6 @@ class LivenessDetectionConfig {
   /// Mensaje del aviso cuando el ciclo se reinicia sin consumir intento.
   final String faceLostMessageText;
 
-  /// Mensaje del aviso cuando se agoto el presupuesto del intento.
-  final String attemptTimeoutMessageText;
-
   /// Texto que se agrega al aviso cuando no quedan intentos posteriores.
   final String lastAttemptHintText;
 
@@ -118,9 +115,6 @@ class LivenessDetectionConfig {
         'Make sure your face is well framed and well lit.',
     this.faceLostMessageText =
         'We lost your face. Keep it inside the frame and try again.',
-    this.attemptTimeoutMessageText =
-        'This attempt ran out of time. '
-        'Check the lighting before the next one.',
     this.lastAttemptHintText = 'This is your last attempt.',
     this.retryContinueText = 'Continue',
     this.retryCancelText = 'Cancel',

@@ -1,7 +1,7 @@
 /// Presupuesto de tiempo de un intento de verificación facial.
 ///
-/// El intento se compone de un ciclo de gestos; cada gesto tiene su ventana y
-/// el intento completo tiene un backstop que lo acota.
+/// El intento se compone de un ciclo de gestos; cada gesto tiene su ventana.
+/// El total es solo una estimacion para textos de UI.
 class LivenessCycleTiming {
   const LivenessCycleTiming._();
 
@@ -19,11 +19,9 @@ class LivenessCycleTiming {
     return Duration(seconds: seconds);
   }
 
-  /// Backstop de un intento: una ventana por gesto más el margen.
-  ///
-  /// Acota los reinicios que no consumen intento (pérdida de rostro) para que
-  /// un ciclo no pueda prolongarse indefinidamente.
-  static Duration backstop({
+  /// Duracion estimada de un intento completo: una ventana por gesto más un
+  /// margen. Solo sirve para textos de UI; no acota nada.
+  static Duration estimatedDuration({
     required int stepCount,
     required int secondsPerGesture,
     Duration margin = defaultBackstopMargin,

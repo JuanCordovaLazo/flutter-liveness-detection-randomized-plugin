@@ -56,9 +56,7 @@ class _LivenessDetectionScreenState extends State<LivenessDetectionView> {
   int _cameraIndex = 0;
   bool _isBusy = false;
   bool _isTakingPicture = false;
-  Timer? _backstopTimer;
   Timer? _gestureTimer;
-  DateTime? _backstopDeadline;
 
   // Detection state variables
   late bool _isInfoStepCompleted;
@@ -74,7 +72,6 @@ class _LivenessDetectionScreenState extends State<LivenessDetectionView> {
   bool _isDisposed = false;
   bool _isPromptOpen = false;
   bool _faceLossPrompted = false;
-  bool _faceDetectedInAttempt = false;
   int _failedAttempts = 0;
   DateTime? _lastFrameProcessedAt;
 
@@ -164,8 +161,6 @@ class _LivenessDetectionScreenState extends State<LivenessDetectionView> {
   @override
   void dispose() {
     _isDisposed = true;
-    _backstopTimer?.cancel();
-    _backstopTimer = null;
     _gestureTimer?.cancel();
     _gestureTimer = null;
     _stopCameraSafely();
@@ -276,40 +271,23 @@ class _LivenessDetectionScreenState extends State<LivenessDetectionView> {
       setState(() {});
       // La ventana del primer gesto arranca con el preview en vivo: el tiempo
       // de inicializacion de la camara no debe consumirla.
-      _startBackstopTimer();
       _armGestureTimer();
     }).catchError((Object e) {
       debugPrint('Error initializing camera: $e');
       if (!mounted) return;
       _onDetectionCompleted(
-        failure: LivenessDetectionFailure.backstopExpired,
+        failure: LivenessDetectionFailure.cameraUnavailable,
       );
     });
   }
 
-  /// Presupuesto total del intento: una ventana por gesto más un margen.
-  Duration get _cycleBudget {
-    return LivenessCycleTiming.backstop(
+  /// Duracion estimada de un intento completo, solo para textos de UI. No
+  /// acota nada: el aviso de reintento es lo que corta el intento.
+  Duration get _estimatedDuration {
+    return LivenessCycleTiming.estimatedDuration(
       stepCount: _getStepsToUse().length,
       secondsPerGesture: widget.config.secondsPerGesture,
     );
-  }
-
-  /// Arma el backstop. Con `reset` empieza un presupuesto nuevo; sin `reset`
-  /// conserva el tiempo que le reste, para que un reinicio sin cobro no
-  /// devuelva el ciclo a un intento sin limite.
-  void _startBackstopTimer({bool reset = true}) {
-    _backstopTimer?.cancel();
-    if (reset || _backstopDeadline == null) {
-      _backstopDeadline = DateTime.now().add(_cycleBudget);
-    }
-
-    final remaining = _backstopDeadline!.difference(DateTime.now());
-    if (remaining <= Duration.zero) {
-      _backstopTimer = Timer(Duration.zero, _onBackstopExpired);
-      return;
-    }
-    _backstopTimer = Timer(remaining, _onBackstopExpired);
   }
 
   /// Rearma la ventana del gesto vigente. Se cancela y se vuelve a armar cada
@@ -336,24 +314,13 @@ class _LivenessDetectionScreenState extends State<LivenessDetectionView> {
     );
   }
 
-  /// El backstop acota los reinicios que no cobran por otra via, para que un
-  /// ciclo no pueda prolongarse indefinidamente.
-  Future<void> _onBackstopExpired() async {
-    if (!mounted || _isFinishing || _isPromptOpen) return;
-    await _handleFailure(
-      _faceDetectedInAttempt
-          ? _RetryReason.attemptTimeout
-          : _RetryReason.faceLost,
-    );
-  }
-
   /// Punto unico de cobro: registra el intento, decide entre bloqueo y aviso,
   /// y deja que el motorizado continue o cancele.
   Future<void> _handleFailure(_RetryReason reason) async {
     if (!mounted || _isFinishing || _isPromptOpen) return;
 
     if (!widget.config.enableCooldownOnFailure) {
-      await _promptRetry(reason: reason, charged: false);
+      await _promptRetry(reason: reason);
       return;
     }
 
@@ -370,7 +337,7 @@ class _LivenessDetectionScreenState extends State<LivenessDetectionView> {
       return;
     }
 
-    await _promptRetry(reason: reason, charged: true);
+    await _promptRetry(reason: reason);
   }
 
   int get _attemptLimit => widget.config.maxFailedAttempts;
@@ -391,24 +358,17 @@ class _LivenessDetectionScreenState extends State<LivenessDetectionView> {
         return widget.config.gestureFailedMessageText;
       case _RetryReason.faceLost:
         return widget.config.faceLostMessageText;
-      case _RetryReason.attemptTimeout:
-        return widget.config.attemptTimeoutMessageText;
     }
   }
 
   /// Detiene los relojes, explica por que se reinicia el ciclo y espera la
   /// decision del motorizado. Nada corre mientras el aviso esta abierto.
-  Future<void> _promptRetry({
-    required _RetryReason reason,
-    required bool charged,
-  }) async {
+  Future<void> _promptRetry({required _RetryReason reason}) async {
     if (!mounted || _isFinishing || _isPromptOpen) return;
 
     _isPromptOpen = true;
     _gestureTimer?.cancel();
     _gestureTimer = null;
-    _backstopTimer?.cancel();
-    _backstopTimer = null;
 
     final current = _currentAttempt;
     final isLast = _remainingAttempts <= 1;
@@ -459,7 +419,7 @@ class _LivenessDetectionScreenState extends State<LivenessDetectionView> {
     if (!mounted || _isFinishing) return;
 
     if (proceed == true) {
-      _restartCycle(resetsBackstop: charged);
+      _restartCycle();
     } else {
       _onDetectionCompleted(failure: LivenessDetectionFailure.cancelled);
     }
@@ -559,7 +519,6 @@ class _LivenessDetectionScreenState extends State<LivenessDetectionView> {
       } else {
         _faceLossFrameCount = 0;
         _faceLossPrompted = false;
-        _faceDetectedInAttempt = true;
         _faceDetectedInCurrentWindow = true;
         _setFaceDetectedState(true);
         final currentIndex = _stepsKey.currentState?.currentIndex ?? 0;
@@ -575,7 +534,7 @@ class _LivenessDetectionScreenState extends State<LivenessDetectionView> {
       }
     } else {
       _resetLookForwardHold();
-      _restartCycle(resetsBackstop: false);
+      _restartCycle();
     }
 
     _isBusy = false;
@@ -729,8 +688,6 @@ class _LivenessDetectionScreenState extends State<LivenessDetectionView> {
     if (_isFinishing) return;
     _isFinishing = true;
 
-    _backstopTimer?.cancel();
-    _backstopTimer = null;
     _gestureTimer?.cancel();
     _gestureTimer = null;
 
@@ -760,7 +717,7 @@ class _LivenessDetectionScreenState extends State<LivenessDetectionView> {
           imgPath != null
               ? 'Verification of liveness detection success!'
               : 'Verification of liveness detection failed, please try again. '
-                    '(Exceeds time limit ${_cycleBudget.inSeconds} second.)',
+                    '(Exceeds time limit ${_estimatedDuration.inSeconds} second.)',
         ),
       );
       if (!mounted) return;
@@ -772,11 +729,7 @@ class _LivenessDetectionScreenState extends State<LivenessDetectionView> {
   }
 
   /// Reinicia el ciclo re-barajando el orden de los gestos.
-  ///
-  /// `resetsBackstop` distingue un intento nuevo (gesto fallido) de un
-  /// reinicio que no consume intento (pérdida de rostro), que debe seguir
-  /// acotado por el backstop ya vigente.
-  void _restartCycle({required bool resetsBackstop}) {
+  void _restartCycle() {
     if (!mounted) return;
 
     _gestureTimer?.cancel();
@@ -791,10 +744,6 @@ class _LivenessDetectionScreenState extends State<LivenessDetectionView> {
 
     _stepsKey.currentState?.reset();
 
-    if (resetsBackstop) {
-      _faceDetectedInAttempt = false;
-    }
-    _startBackstopTimer(reset: resetsBackstop);
     _armGestureTimer();
   }
 
@@ -835,7 +784,7 @@ class _LivenessDetectionScreenState extends State<LivenessDetectionView> {
         _isInfoStepCompleted
             ? _buildDetectionBody()
             : LivenessDetectionTutorialScreen(
-                duration: _cycleBudget.inSeconds,
+                duration: _estimatedDuration.inSeconds,
                 isDarkMode: widget.config.isDarkMode,
                 onStartTap: () {
                   if (mounted) setState(() => _isInfoStepCompleted = true);
@@ -1069,4 +1018,4 @@ class _LivenessDetectionScreenState extends State<LivenessDetectionView> {
 }
 
 /// Motivo por el que el ciclo se reinicia, para elegir el mensaje del aviso.
-enum _RetryReason { gestureFailed, faceLost, attemptTimeout }
+enum _RetryReason { gestureFailed, faceLost }

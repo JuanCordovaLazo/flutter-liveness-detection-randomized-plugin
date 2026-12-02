@@ -14,17 +14,17 @@ void main() {
     });
   });
 
-  group('LivenessCycleTiming.backstop', () {
+  group('LivenessCycleTiming.estimatedDuration', () {
     test('sums one window per gesture plus the margin', () {
       expect(
-        LivenessCycleTiming.backstop(stepCount: 6, secondsPerGesture: 5),
+        LivenessCycleTiming.estimatedDuration(stepCount: 6, secondsPerGesture: 5),
         const Duration(seconds: 35),
       );
     });
 
     test('honours a custom margin', () {
       expect(
-        LivenessCycleTiming.backstop(
+        LivenessCycleTiming.estimatedDuration(
           stepCount: 2,
           secondsPerGesture: 5,
           margin: const Duration(seconds: 1),
@@ -35,7 +35,7 @@ void main() {
 
     test('treats a non-positive step count as one step', () {
       expect(
-        LivenessCycleTiming.backstop(stepCount: 0, secondsPerGesture: 5),
+        LivenessCycleTiming.estimatedDuration(stepCount: 0, secondsPerGesture: 5),
         const Duration(seconds: 10),
       );
     });

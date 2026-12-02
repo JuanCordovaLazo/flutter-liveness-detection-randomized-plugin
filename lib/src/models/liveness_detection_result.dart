@@ -8,8 +8,8 @@ enum LivenessDetectionFailure {
   /// Un gesto no se resolvió dentro de su ventana.
   gestureTimeout,
 
-  /// Se agotó el presupuesto total del intento.
-  backstopExpired,
+  /// La camara no pudo inicializarse.
+  cameraUnavailable,
 
   /// Hay un bloqueo local activo y no se abrió la cámara.
   blocked,

@@ -52,7 +52,6 @@ void main() {
 
       expect(config.gestureFailedMessageText, isNotEmpty);
       expect(config.faceLostMessageText, isNotEmpty);
-      expect(config.attemptTimeoutMessageText, isNotEmpty);
       expect(config.lastAttemptHintText, isNotEmpty);
       expect(config.retryContinueText, isNotEmpty);
       expect(config.retryCancelText, isNotEmpty);
@@ -66,7 +65,6 @@ void main() {
         retryDialogTitleText: 'Intento {current} de {max}',
         gestureFailedMessageText: 'No se completo el gesto.',
         faceLostMessageText: 'Te perdimos.',
-        attemptTimeoutMessageText: 'Se agoto el tiempo.',
         lastAttemptHintText: 'Ultimo intento.',
         retryContinueText: 'Continuar',
         retryCancelText: 'Cancelar',
