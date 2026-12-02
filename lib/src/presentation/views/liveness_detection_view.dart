@@ -70,6 +70,7 @@ class _LivenessDetectionScreenState extends State<LivenessDetectionView> {
   int _faceLossFrameCount = 0;
   int _lastGestureIndex = 0;
   bool _faceDetectedInCurrentWindow = false;
+  bool _isDisposed = false;
   DateTime? _lastFrameProcessedAt;
 
   // Brightness Screen
@@ -157,16 +158,46 @@ class _LivenessDetectionScreenState extends State<LivenessDetectionView> {
 
   @override
   void dispose() {
+    _isDisposed = true;
     _backstopTimer?.cancel();
     _backstopTimer = null;
     _gestureTimer?.cancel();
     _gestureTimer = null;
-    _cameraController?.dispose();
+    _stopCameraSafely();
 
     if (widget.config.isEnableMaxBrightness) {
       resetApplicationBrightness();
     }
     super.dispose();
+  }
+
+  /// Detiene el image stream y espera el frame en vuelo antes de liberar la
+  /// camara. Desmontar la vista con el stream vivo hacia caer el proceso con un
+  /// SIGSEGV en el hilo nativo CameraBackground.
+  Future<void> _stopCameraSafely() async {
+    final controller = _cameraController;
+    _cameraController = null;
+    if (controller == null) return;
+
+    try {
+      if (controller.value.isStreamingImages) {
+        await controller.stopImageStream();
+      }
+    } catch (e) {
+      debugPrint('Error stopping image stream: $e');
+    }
+
+    var waited = 0;
+    while (_isBusy && waited < 40) {
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      waited++;
+    }
+
+    try {
+      await controller.dispose();
+    } catch (e) {
+      debugPrint('Error disposing camera: $e');
+    }
   }
 
   void _preInitCallBack() {
@@ -320,7 +351,7 @@ class _LivenessDetectionScreenState extends State<LivenessDetectionView> {
   }
 
   Future<void> _processCameraImage(CameraImage cameraImage) async {
-    if (_isBusy || !_shouldProcessNextFrame()) return;
+    if (_isDisposed || _isBusy || !_shouldProcessNextFrame()) return;
 
     final camera = availableCams[_cameraIndex];
     final imageRotation = InputImageRotationValue.fromRawValue(
@@ -379,7 +410,7 @@ class _LivenessDetectionScreenState extends State<LivenessDetectionView> {
   }
 
   Future<void> _processImage(InputImage inputImage) async {
-    if (_isBusy) return;
+    if (_isDisposed || _isBusy) return;
     _isBusy = true;
 
     final faces = await MachineLearningKitHelper.instance.processInputImage(
@@ -596,7 +627,8 @@ class _LivenessDetectionScreenState extends State<LivenessDetectionView> {
       final double sizeInKb = fileSizeInBytes / 1024;
       debugPrint('Image result size : ${sizeInKb.toStringAsFixed(2)} KB');
     }
-    if (widget.config.isEnableSnackBar) {
+    if (widget.config.isEnableSnackBar &&
+        failure != LivenessDetectionFailure.cancelled) {
       final snackBar = SnackBar(
         content: Text(
           imgPath != null
@@ -608,6 +640,7 @@ class _LivenessDetectionScreenState extends State<LivenessDetectionView> {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(snackBar);
     }
+    await _stopCameraSafely();
     if (!mounted) return;
     Navigator.of(context).pop(result);
   }
@@ -701,7 +734,7 @@ class _LivenessDetectionScreenState extends State<LivenessDetectionView> {
         ),
         LivenessDetectionStepOverlayWidget(
           cameraController: _cameraController,
-          duration: _cycleBudget.inSeconds,
+          duration: widget.config.secondsPerGesture,
           showDurationUiText: widget.config.showDurationUiText,
           isDarkMode: widget.config.isDarkMode,
           isFaceDetected: _faceDetectedState,
@@ -709,6 +742,9 @@ class _LivenessDetectionScreenState extends State<LivenessDetectionView> {
           userFaceFoundText: widget.config.userFaceFoundText,
           userFaceNotFoundText: widget.config.userFaceNotFoundText,
           camera: CameraPreview(_cameraController!),
+          onBackPressed: () => _onDetectionCompleted(
+            failure: LivenessDetectionFailure.cancelled,
+          ),
           key: _stepsKey,
           steps: _getStepsToUse(),
           showCurrentStep: widget.config.showCurrentStep,

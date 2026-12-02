@@ -1,3 +1,21 @@
+# 1.4.3 🚀
+
+## Bug Fixes
+
+- Closing the verification while the image stream is live no longer crashes the process with a native `SIGSEGV` in the `CameraBackground` thread. The stream is stopped and the in-flight frame is awaited before the camera is released, on both the automatic end of an attempt and the back button
+- The visible countdown now shows the window of the **current gesture** and restarts on every gesture, instead of showing the whole-cycle budget. The previous behaviour showed 35 s while each gesture only had 5 s, which made an attempt look like it ended before its time
+- The step counter is 1-based (`1/6` instead of `0/6`) and is rendered as a chip, so the current gesture is easier to read
+
+## New Features
+
+- `LivenessDetectionStepOverlayWidget` accepts `onBackPressed`, letting the owner close the camera safely before the screen is removed
+
+## Tests
+
+- Added widget coverage for the 1-based step counter, the per-gesture countdown, its restart on advance and the reset path
+
+---
+
 # 1.4.2 🚀
 
 ## Bug Fixes

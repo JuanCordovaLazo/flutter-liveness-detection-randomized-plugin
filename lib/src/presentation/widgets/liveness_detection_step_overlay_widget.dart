@@ -18,6 +18,10 @@ class LivenessDetectionStepOverlayWidget extends StatefulWidget {
   final String userFaceFoundText;
   final String userFaceNotFoundText;
 
+  /// Se invoca al tocar "Regresar". Permite al contenedor cerrar la camara
+  /// antes de desmontar la vista.
+  final VoidCallback? onBackPressed;
+
   const LivenessDetectionStepOverlayWidget({
     super.key,
     required this.steps,
@@ -33,6 +37,7 @@ class LivenessDetectionStepOverlayWidget extends StatefulWidget {
     this.backButtonText = 'Back',
     this.userFaceFoundText = 'User Face Found',
     this.userFaceNotFoundText = 'User Face Not Found...',
+    this.onBackPressed,
   });
 
   @override
@@ -68,7 +73,12 @@ class LivenessDetectionStepOverlayWidgetState
     return 100 / stepLength;
   }
 
-  String get stepCounter => "$_currentIndex/${widget.steps.length}";
+  String get stepCounter {
+    final total = widget.steps.length;
+    if (total == 0) return '';
+    final current = (_currentIndex + 1).clamp(1, total);
+    return '$current/$total';
+  }
 
   @override
   void initState() {
@@ -96,6 +106,7 @@ class LivenessDetectionStepOverlayWidgetState
   }
 
   void _startCountdownTimer() {
+    _countdownTimer?.cancel();
     _countdownTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
       if (_remainingDuration > 0) {
         setState(() {
@@ -105,6 +116,14 @@ class LivenessDetectionStepOverlayWidgetState
         _countdownTimer?.cancel();
       }
     });
+  }
+
+  /// El contador visible corresponde a la ventana de UN gesto, no al
+  /// presupuesto total del ciclo. Se reinicia cada vez que cambia el gesto.
+  void _resetCountdown() {
+    if (widget.duration == null || !widget.showDurationUiText) return;
+    _remainingDuration = widget.duration!;
+    _startCountdownTimer();
   }
 
   CircularProgressWidget _buildCircularIndicator() {
@@ -173,6 +192,7 @@ class LivenessDetectionStepOverlayWidgetState
         _currentStepIndicator += _getStepIncrement(widget.steps.length);
         _circularProgressWidget = _buildCircularIndicator();
       });
+      _resetCountdown();
     }
   }
 
@@ -184,6 +204,7 @@ class LivenessDetectionStepOverlayWidgetState
         _currentStepIndicator = 0;
         _circularProgressWidget = _buildCircularIndicator();
       });
+      _resetCountdown();
     }
   }
 
@@ -207,7 +228,7 @@ class LivenessDetectionStepOverlayWidgetState
         child: Stack(
           children: [
             GestureDetector(
-              onTap: () => Navigator.pop(context),
+              onTap: widget.onBackPressed ?? () => Navigator.pop(context),
               child: widget.showCurrentStep
                   ? Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -223,22 +244,49 @@ class LivenessDetectionStepOverlayWidgetState
                         Visibility(
                           replacement: const SizedBox.shrink(),
                           visible: widget.showDurationUiText,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 4,
+                            ),
+                            decoration: BoxDecoration(
+                              color: widget.isDarkMode
+                                  ? Colors.white24
+                                  : Colors.black12,
+                              borderRadius: BorderRadius.circular(20),
+                            ),
+                            child: Text(
+                              _getRemainingTimeText(_remainingDuration),
+                              style: TextStyle(
+                                color: widget.isDarkMode
+                                    ? Colors.white
+                                    : Colors.black,
+                                fontSize: 18,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ),
+                        ),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: widget.isDarkMode
+                                ? Colors.white24
+                                : Colors.black12,
+                            borderRadius: BorderRadius.circular(20),
+                          ),
                           child: Text(
-                            _getRemainingTimeText(_remainingDuration),
+                            stepCounter,
                             style: TextStyle(
                               color: widget.isDarkMode
                                   ? Colors.white
                                   : Colors.black,
+                              fontSize: 18,
                               fontWeight: FontWeight.bold,
                             ),
-                          ),
-                        ),
-                        Text(
-                          stepCounter,
-                          style: TextStyle(
-                            color: widget.isDarkMode
-                                ? Colors.white
-                                : Colors.black,
                           ),
                         ),
                       ],
