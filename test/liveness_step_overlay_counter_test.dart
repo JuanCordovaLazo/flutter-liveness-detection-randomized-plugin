@@ -20,6 +20,7 @@ void main() {
   Future<LivenessDetectionStepOverlayWidgetState> pumpOverlay(
     WidgetTester tester, {
     required Duration duration,
+    String? attemptLabel,
   }) async {
     await tester.pumpWidget(
       MaterialApp(
@@ -33,6 +34,7 @@ void main() {
             showCurrentStep: true,
             showDurationUiText: true,
             duration: duration.inSeconds,
+            attemptLabel: attemptLabel,
           ),
         ),
       ),
@@ -90,6 +92,22 @@ void main() {
 
       // The new gesture gets a full window again.
       expect(find.text('00:05'), findsOneWidget);
+    });
+
+    testWidgets('shows the attempt label when provided', (tester) async {
+      await pumpOverlay(
+        tester,
+        duration: const Duration(seconds: 5),
+        attemptLabel: 'Intento 1 de 3',
+      );
+
+      expect(find.text('Intento 1 de 3'), findsOneWidget);
+    });
+
+    testWidgets('hides the attempt label when absent', (tester) async {
+      await pumpOverlay(tester, duration: const Duration(seconds: 5));
+
+      expect(find.textContaining('Intento'), findsNothing);
     });
 
     testWidgets('reset restores the first step and a full window', (

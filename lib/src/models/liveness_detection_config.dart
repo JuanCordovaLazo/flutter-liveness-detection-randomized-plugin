@@ -51,6 +51,27 @@ class LivenessDetectionConfig {
 
   /// Texto del boton de la pantalla de bloqueo.
   final String cooldownBackButtonText;
+
+  /// Plantilla del chip de intento. `{current}` y `{max}` se sustituyen.
+  final String attemptCounterText;
+
+  /// Titulo del aviso de reintento. `{current}` y `{max}` se sustituyen.
+  final String retryDialogTitleText;
+
+  /// Mensaje del aviso cuando el gesto vigente no se completo a tiempo.
+  final String gestureFailedMessageText;
+
+  /// Mensaje del aviso cuando el ciclo se reinicia sin consumir intento.
+  final String faceLostMessageText;
+
+  /// Mensaje del aviso cuando se agoto el presupuesto del intento.
+  final String attemptTimeoutMessageText;
+
+  /// Texto que se agrega al aviso cuando no quedan intentos posteriores.
+  final String lastAttemptHintText;
+
+  final String retryContinueText;
+  final String retryCancelText;
   final int faceLossGraceFrames;
   final Duration frameProcessingInterval;
 
@@ -90,6 +111,19 @@ class LivenessDetectionConfig {
         'Please wait before trying again.',
     this.cooldownRemainingLabelText = 'Remaining Wait Time',
     this.cooldownBackButtonText = 'Back',
+    this.attemptCounterText = 'Attempt {current} of {max}',
+    this.retryDialogTitleText = 'Attempt {current} of {max}',
+    this.gestureFailedMessageText =
+        'The gesture was not completed in time. '
+        'Make sure your face is well framed and well lit.',
+    this.faceLostMessageText =
+        'We lost your face. Keep it inside the frame and try again.',
+    this.attemptTimeoutMessageText =
+        'This attempt ran out of time. '
+        'Check the lighting before the next one.',
+    this.lastAttemptHintText = 'This is your last attempt.',
+    this.retryContinueText = 'Continue',
+    this.retryCancelText = 'Cancel',
     this.faceLossGraceFrames = 3,
     this.frameProcessingInterval = const Duration(milliseconds: 100),
   }) : assert(

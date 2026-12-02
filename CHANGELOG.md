@@ -1,3 +1,26 @@
+# 1.5.0 🚀
+
+## New Features
+
+- The screen shows the current attempt against the limit, such as `Attempt 1 of 3`
+- Every cycle restart now goes through a prompt that states the reason and offers `Continue` or `Cancel`, so the driver can prepare lighting and framing instead of attempts elapsing in a burst
+- Four restart reasons are covered by the prompt: gesture not completed, face lost, window ended with no face, and the whole-attempt budget running out
+- The prompt signals when it is the last attempt available
+- All prompt texts are configurable: `attemptCounterText`, `retryDialogTitleText`, `gestureFailedMessageText`, `faceLostMessageText`, `attemptTimeoutMessageText`, `lastAttemptHintText`, `retryContinueText`, `retryCancelText`
+- `LivenessTextTemplate` is exported so callers can check how placeholders are substituted
+
+## Improvements
+
+- The per-gesture window and the attempt budget do not run while the prompt is open, and gesture detection does not advance the cycle behind it
+- Reaching the attempt limit shows the block screen instead of a retry prompt
+- The attempt budget no longer consumes an attempt when no face was detected at any point during the attempt
+
+## Tests
+
+- Added coverage for the text placeholders, the attempt counter chip and the new config texts
+
+---
+
 # 1.4.4 🚀
 
 ## Bug Fixes

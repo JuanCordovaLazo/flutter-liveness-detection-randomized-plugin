@@ -22,6 +22,9 @@ class LivenessDetectionStepOverlayWidget extends StatefulWidget {
   /// antes de desmontar la vista.
   final VoidCallback? onBackPressed;
 
+  /// Etiqueta del intento en curso (por ejemplo "Intento 1 de 3").
+  final String? attemptLabel;
+
   const LivenessDetectionStepOverlayWidget({
     super.key,
     required this.steps,
@@ -38,6 +41,7 @@ class LivenessDetectionStepOverlayWidget extends StatefulWidget {
     this.userFaceFoundText = 'User Face Found',
     this.userFaceNotFoundText = 'User Face Not Found...',
     this.onBackPressed,
+    this.attemptLabel,
   });
 
   @override
@@ -314,6 +318,7 @@ class LivenessDetectionStepOverlayWidgetState
         _buildCircularCamera(),
         const SizedBox(height: 16),
         _buildFaceDetectionStatus(),
+        _buildAttemptChip(),
         const SizedBox(height: 16),
         Visibility(
           visible: _pageViewVisible,
@@ -323,6 +328,29 @@ class LivenessDetectionStepOverlayWidgetState
         const SizedBox(height: 16),
         widget.isDarkMode ? _buildLoaderDarkMode() : _buildLoaderLightMode(),
       ],
+    );
+  }
+
+  Widget _buildAttemptChip() {
+    final label = widget.attemptLabel;
+    if (label == null || label.isEmpty) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+        decoration: BoxDecoration(
+          color: widget.isDarkMode ? Colors.white24 : Colors.black12,
+          borderRadius: BorderRadius.circular(20),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            color: widget.isDarkMode ? Colors.white : Colors.black,
+            fontSize: 16,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+      ),
     );
   }
 
