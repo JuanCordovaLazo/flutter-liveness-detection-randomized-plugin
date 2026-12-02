@@ -64,29 +64,20 @@ class _LivenessCooldownWidgetState extends State<LivenessCooldownWidget> with Wi
   }
 
   Future<void> _loadRemainingTime() async {
-    final prefs = await SharedPreferences.getInstance();
-    final savedSeconds = prefs.getInt(_remainingTimeKey);
-    
-    if (savedSeconds != null) {
-      _remainingTime = Duration(seconds: savedSeconds);
-    } else {
-      _remainingTime = widget.cooldownState.remainingCooldownTime;
-    }
-    
+    // El estado del cooldown es la fuente de verdad: guarda un fin absoluto, asi
+    // que el restante se recalcula siempre. El valor que se guardaba en prefs
+    // envejecia y hacia que un bloqueo nuevo mostrara el tiempo de uno anterior.
+    await _clearSavedTime();
+    _remainingTime = widget.cooldownState.remainingCooldownTime;
+
     if (mounted) {
       setState(() {});
       _startCountdown();
     }
   }
 
-  Future<void> _saveRemainingTime() async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setInt(_remainingTimeKey, _remainingTime.inSeconds);
-  }
-
   void _pauseCountdown() {
     _countdownTimer?.cancel();
-    _saveRemainingTime();
   }
 
   void _resumeCountdown() {
@@ -111,8 +102,6 @@ class _LivenessCooldownWidgetState extends State<LivenessCooldownWidget> with Wi
       setState(() {
         _remainingTime = _remainingTime - const Duration(seconds: 1);
       });
-      
-      _saveRemainingTime();
 
       if (_remainingTime.inSeconds <= 0) {
         timer.cancel();

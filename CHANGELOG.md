@@ -1,3 +1,16 @@
+# 1.4.2 🚀
+
+## Bug Fixes
+
+- The block screen countdown now derives from the cooldown end time instead of a persisted remaining-time value that never expired, so a new block no longer displays the remaining time of a previous block (observed as 05:14 for a fresh 10-minute block)
+- The block screen no longer writes to SharedPreferences every second while counting down
+
+## Tests
+
+- Full suite passes unchanged; the countdown derives from absolute state covered by the cooldown service tests
+
+---
+
 # 1.4.1 🚀
 
 ## Bug Fixes
