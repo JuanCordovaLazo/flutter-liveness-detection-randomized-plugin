@@ -1,3 +1,11 @@
+# 1.5.1 🚀
+
+## Bug Fixes
+
+- The attempt budget no longer disappears after a restart that does not consume an attempt. The retry prompt cancels the budget clock while it is open, and a free restart used to leave it cancelled, so that attempt had no time limit. The budget now tracks a deadline and resumes with the time it had left.
+
+---
+
 # 1.5.0 🚀
 
 ## New Features

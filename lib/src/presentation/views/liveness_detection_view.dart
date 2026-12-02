@@ -58,6 +58,7 @@ class _LivenessDetectionScreenState extends State<LivenessDetectionView> {
   bool _isTakingPicture = false;
   Timer? _backstopTimer;
   Timer? _gestureTimer;
+  DateTime? _backstopDeadline;
 
   // Detection state variables
   late bool _isInfoStepCompleted;
@@ -294,9 +295,21 @@ class _LivenessDetectionScreenState extends State<LivenessDetectionView> {
     );
   }
 
-  void _startBackstopTimer() {
+  /// Arma el backstop. Con `reset` empieza un presupuesto nuevo; sin `reset`
+  /// conserva el tiempo que le reste, para que un reinicio sin cobro no
+  /// devuelva el ciclo a un intento sin limite.
+  void _startBackstopTimer({bool reset = true}) {
     _backstopTimer?.cancel();
-    _backstopTimer = Timer(_cycleBudget, _onBackstopExpired);
+    if (reset || _backstopDeadline == null) {
+      _backstopDeadline = DateTime.now().add(_cycleBudget);
+    }
+
+    final remaining = _backstopDeadline!.difference(DateTime.now());
+    if (remaining <= Duration.zero) {
+      _backstopTimer = Timer(Duration.zero, _onBackstopExpired);
+      return;
+    }
+    _backstopTimer = Timer(remaining, _onBackstopExpired);
   }
 
   /// Rearma la ventana del gesto vigente. Se cancela y se vuelve a armar cada
@@ -797,8 +810,8 @@ class _LivenessDetectionScreenState extends State<LivenessDetectionView> {
 
     if (resetsBackstop) {
       _faceDetectedInAttempt = false;
-      _startBackstopTimer();
     }
+    _startBackstopTimer(reset: resetsBackstop);
     _armGestureTimer();
   }
 
