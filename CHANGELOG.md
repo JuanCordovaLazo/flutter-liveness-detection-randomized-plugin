@@ -1,3 +1,12 @@
+# 1.4.4 🚀
+
+## Bug Fixes
+
+- The camera preview is now removed from the widget tree before the controller is disposed. Rebuilding a `CameraPreview` bound to an already disposed controller threw `CameraException(Disposed CameraController, buildPreview() was called on a disposed CameraController.)` and left the screen on a red error view
+- Added a short drain margin between stopping the image stream and closing the camera, to reduce the intermittent native `SIGSEGV` in the `CameraBackground` thread observed on roughly one in four teardowns
+
+---
+
 # 1.4.3 🚀
 
 ## Bug Fixes

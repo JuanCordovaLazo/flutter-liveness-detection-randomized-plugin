@@ -176,8 +176,17 @@ class _LivenessDetectionScreenState extends State<LivenessDetectionView> {
   /// SIGSEGV en el hilo nativo CameraBackground.
   Future<void> _stopCameraSafely() async {
     final controller = _cameraController;
-    _cameraController = null;
     if (controller == null) return;
+
+    // El preview tiene que salir del arbol ANTES de liberar el controlador: si
+    // se reconstruye contra uno ya liberado, CameraPreview lanza
+    // CameraException("Disposed CameraController") y la pantalla queda en error.
+    if (mounted && !_isDisposed) {
+      setState(() => _cameraController = null);
+      await WidgetsBinding.instance.endOfFrame;
+    } else {
+      _cameraController = null;
+    }
 
     try {
       if (controller.value.isStreamingImages) {
@@ -192,6 +201,10 @@ class _LivenessDetectionScreenState extends State<LivenessDetectionView> {
       await Future<void>.delayed(const Duration(milliseconds: 50));
       waited++;
     }
+
+    // Margen para que el hilo nativo drene los buffers antes de cerrar: cerrar
+    // con frames recien entregados provoca un SIGSEGV intermitente.
+    await Future<void>.delayed(const Duration(milliseconds: 300));
 
     try {
       await controller.dispose();
