@@ -69,6 +69,58 @@ void main() {
     });
   });
 
+  group('cooldown text configuration', () {
+    test('uses the library defaults when the caller provides none', () {
+      final config = LivenessDetectionConfig();
+
+      expect(config.cooldownTitleText, 'Too Many Failed Attempts');
+      expect(config.cooldownRemainingLabelText, 'Remaining Wait Time');
+      expect(config.cooldownBackButtonText, 'Back');
+      expect(config.cooldownMessageText, contains('{attempts}'));
+    });
+
+    test('renders the attempt limit into the message placeholder', () {
+      const widget = LivenessCooldownWidget(
+        cooldownState: LivenessDetectionCooldown(),
+        maxFailedAttempts: 3,
+        messageText: 'Ha fallado {attempts} veces.',
+      );
+
+      expect(widget.renderedMessage, 'Ha fallado 3 veces.');
+    });
+
+    test('keeps a message without placeholder untouched', () {
+      const widget = LivenessCooldownWidget(
+        cooldownState: LivenessDetectionCooldown(),
+        messageText: 'Espere antes de reintentar.',
+      );
+
+      expect(widget.renderedMessage, 'Espere antes de reintentar.');
+    });
+
+    test('accepts localized text from the caller', () {
+      final config = LivenessDetectionConfig(
+        cooldownTitleText: 'Demasiados intentos fallidos',
+        cooldownMessageText: 'Fallo {attempts} veces.',
+        cooldownRemainingLabelText: 'Tiempo restante',
+        cooldownBackButtonText: 'Regresar',
+      );
+      final widget = LivenessCooldownWidget(
+        cooldownState: const LivenessDetectionCooldown(),
+        maxFailedAttempts: 3,
+        titleText: config.cooldownTitleText,
+        messageText: config.cooldownMessageText,
+        remainingLabelText: config.cooldownRemainingLabelText,
+        backButtonText: config.cooldownBackButtonText,
+      );
+
+      expect(widget.titleText, 'Demasiados intentos fallidos');
+      expect(widget.renderedMessage, 'Fallo 3 veces.');
+      expect(widget.remainingLabelText, 'Tiempo restante');
+      expect(widget.backButtonText, 'Regresar');
+    });
+  });
+
   group('restart re-shuffles the cycle', () {
     test('keeps the final step pinned while the order changes', () {
       final config = LivenessDetectionConfig(

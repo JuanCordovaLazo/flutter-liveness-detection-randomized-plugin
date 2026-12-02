@@ -1,3 +1,21 @@
+# 1.4.1 🚀
+
+## Bug Fixes
+
+- The per-gesture window of the first gesture now starts when the camera preview is live, so camera initialization no longer consumes part of it (measured ~2.3 s on a Huawei CRT-LX3)
+- A camera that fails to initialize now ends the attempt as a failed cycle instead of leaving the screen without a running window
+- A gesture window that expires without any face detected in it no longer consumes a failed attempt; the cycle restarts and the backstop still bounds the attempt
+
+## New Features
+
+- The block screen text is now supplied by the caller through `cooldownTitleText`, `cooldownMessageText`, `cooldownRemainingLabelText` and `cooldownBackButtonText`. `cooldownMessageText` supports an `{attempts}` placeholder.
+
+## Tests
+
+- Added coverage for the cooldown text defaults, the `{attempts}` placeholder rendering and localized text from the caller
+
+---
+
 # 1.4.0 🚀
 
 ## Breaking Changes

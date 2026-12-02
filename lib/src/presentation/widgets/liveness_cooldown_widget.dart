@@ -8,6 +8,10 @@ class LivenessCooldownWidget extends StatefulWidget {
   final bool isDarkMode;
   final VoidCallback? onCooldownComplete;
   final int maxFailedAttempts;
+  final String titleText;
+  final String messageText;
+  final String remainingLabelText;
+  final String backButtonText;
 
   const LivenessCooldownWidget({
     super.key,
@@ -15,7 +19,17 @@ class LivenessCooldownWidget extends StatefulWidget {
     this.isDarkMode = true,
     this.onCooldownComplete,
     this.maxFailedAttempts = 3,
+    this.titleText = 'Too Many Failed Attempts',
+    this.messageText =
+        'You have failed liveness verification {attempts} times.\n'
+        'Please wait before trying again.',
+    this.remainingLabelText = 'Remaining Wait Time',
+    this.backButtonText = 'Back',
   });
+
+  /// Mensaje con el limite de intentos ya sustituido.
+  String get renderedMessage =>
+      messageText.replaceAll('{attempts}', '$maxFailedAttempts');
 
   @override
   State<LivenessCooldownWidget> createState() => _LivenessCooldownWidgetState();
@@ -136,7 +150,7 @@ class _LivenessCooldownWidgetState extends State<LivenessCooldownWidget> with Wi
               ),
               const SizedBox(height: 24),
               Text(
-                'Too Many Failed Attempts',
+                widget.titleText,
                 style: TextStyle(
                   fontSize: 24,
                   fontWeight: FontWeight.bold,
@@ -146,7 +160,7 @@ class _LivenessCooldownWidgetState extends State<LivenessCooldownWidget> with Wi
               ),
               const SizedBox(height: 16),
               Text(
-                'You have failed liveness verification ${widget.maxFailedAttempts} times.\nPlease wait before trying again.',
+                widget.renderedMessage,
                 style: TextStyle(
                   fontSize: 16,
                   color: widget.isDarkMode ? Colors.white70 : Colors.black54,
@@ -163,7 +177,7 @@ class _LivenessCooldownWidgetState extends State<LivenessCooldownWidget> with Wi
                 child: Column(
                   children: [
                     Text(
-                      'Remaining Wait Time',
+                      widget.remainingLabelText,
                       style: TextStyle(
                         fontSize: 14,
                         color: widget.isDarkMode ? Colors.white70 : Colors.black54,
@@ -190,7 +204,7 @@ class _LivenessCooldownWidgetState extends State<LivenessCooldownWidget> with Wi
                   foregroundColor: widget.isDarkMode ? Colors.white : Colors.black,
                   padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 12),
                 ),
-                child: const Text('Back'),
+                child: Text(widget.backButtonText),
               ),
             ],
           ),

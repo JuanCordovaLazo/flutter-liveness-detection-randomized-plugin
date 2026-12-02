@@ -69,6 +69,7 @@ class _LivenessDetectionScreenState extends State<LivenessDetectionView> {
   XFile? _capturedChallengeImage;
   int _faceLossFrameCount = 0;
   int _lastGestureIndex = 0;
+  bool _faceDetectedInCurrentWindow = false;
   DateTime? _lastFrameProcessedAt;
 
   // Brightness Screen
@@ -223,9 +224,17 @@ class _LivenessDetectionScreenState extends State<LivenessDetectionView> {
       if (!mounted) return;
       _cameraController?.startImageStream(_processCameraImage);
       setState(() {});
+      // La ventana del primer gesto arranca con el preview en vivo: el tiempo
+      // de inicializacion de la camara no debe consumirla.
+      _startBackstopTimer();
+      _armGestureTimer();
+    }).catchError((Object e) {
+      debugPrint('Error initializing camera: $e');
+      if (!mounted) return;
+      _onDetectionCompleted(
+        failure: LivenessDetectionFailure.backstopExpired,
+      );
     });
-    _startBackstopTimer();
-    _armGestureTimer();
   }
 
   /// Presupuesto total del intento: una ventana por gesto más un margen.
@@ -245,6 +254,7 @@ class _LivenessDetectionScreenState extends State<LivenessDetectionView> {
   /// vez que el gesto actual cambia.
   void _armGestureTimer() {
     _gestureTimer?.cancel();
+    _faceDetectedInCurrentWindow = false;
     _gestureTimer = Timer(
       LivenessCycleTiming.gestureWindow(widget.config.secondsPerGesture),
       _onGestureTimeout,
@@ -252,9 +262,16 @@ class _LivenessDetectionScreenState extends State<LivenessDetectionView> {
   }
 
   /// Un gesto que no se resuelve dentro de su ventana cuenta como intento
-  /// fallido y arranca un ciclo nuevo.
+  /// fallido y arranca un ciclo nuevo. Si nunca hubo rostro en la ventana, el
+  /// motorizado no pudo intentar el gesto: no se cobra intento y solo se
+  /// reinicia, dejando que el backstop acote el ciclo.
   Future<void> _onGestureTimeout() async {
     if (!mounted || _isFinishing) return;
+
+    if (!_faceDetectedInCurrentWindow) {
+      _restartCycle(resetsBackstop: false);
+      return;
+    }
 
     if (!widget.config.enableCooldownOnFailure) {
       // Sin conteo no hay bloqueo: el ciclo se reinicia igual, pero el
@@ -386,11 +403,13 @@ class _LivenessDetectionScreenState extends State<LivenessDetectionView> {
         }
       } else {
         _faceLossFrameCount = 0;
+        _faceDetectedInCurrentWindow = true;
         _setFaceDetectedState(true);
         final currentIndex = _stepsKey.currentState?.currentIndex ?? 0;
         if (currentIndex != _lastGestureIndex) {
           _lastGestureIndex = currentIndex;
           _armGestureTimer();
+          _faceDetectedInCurrentWindow = true;
         }
         List<LivenessDetectionStepItem> currentSteps = _getStepsToUse();
         if (currentIndex < currentSteps.length) {

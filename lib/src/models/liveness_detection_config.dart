@@ -38,6 +38,19 @@ class LivenessDetectionConfig {
   final String backButtonText;
   final String userFaceFoundText;
   final String userFaceNotFoundText;
+
+  /// Texto del titulo de la pantalla de bloqueo.
+  final String cooldownTitleText;
+
+  /// Mensaje de la pantalla de bloqueo. `{attempts}` se reemplaza por el
+  /// limite de intentos configurado.
+  final String cooldownMessageText;
+
+  /// Etiqueta del tiempo restante en la pantalla de bloqueo.
+  final String cooldownRemainingLabelText;
+
+  /// Texto del boton de la pantalla de bloqueo.
+  final String cooldownBackButtonText;
   final int faceLossGraceFrames;
   final Duration frameProcessingInterval;
 
@@ -71,6 +84,12 @@ class LivenessDetectionConfig {
     this.backButtonText = 'Back',
     this.userFaceFoundText = 'User Face Found',
     this.userFaceNotFoundText = 'User Face Not Found...',
+    this.cooldownTitleText = 'Too Many Failed Attempts',
+    this.cooldownMessageText =
+        'You have failed liveness verification {attempts} times.\n'
+        'Please wait before trying again.',
+    this.cooldownRemainingLabelText = 'Remaining Wait Time',
+    this.cooldownBackButtonText = 'Back',
     this.faceLossGraceFrames = 3,
     this.frameProcessingInterval = const Duration(milliseconds: 100),
   }) : assert(

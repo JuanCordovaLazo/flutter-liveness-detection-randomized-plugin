@@ -34,6 +34,10 @@ class FlutterLivenessDetectionRandomizedPlugin {
                 cooldownState: cooldownState,
                 isDarkMode: config.isDarkMode,
                 maxFailedAttempts: config.maxFailedAttempts,
+                titleText: config.cooldownTitleText,
+                messageText: config.cooldownMessageText,
+                remainingLabelText: config.cooldownRemainingLabelText,
+                backButtonText: config.cooldownBackButtonText,
               ),
             ),
           );
