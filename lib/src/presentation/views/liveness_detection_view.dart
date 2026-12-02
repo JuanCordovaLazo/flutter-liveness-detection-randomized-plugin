@@ -324,51 +324,36 @@ class _LivenessDetectionScreenState extends State<LivenessDetectionView> {
   }
 
   /// Un gesto que no se resuelve dentro de su ventana cuenta como intento
-  /// fallido. Si nunca hubo rostro en la ventana, el motorizado no pudo
-  /// intentar el gesto: no se cobra intento. En ambos casos el reinicio se
-  /// anuncia y el motorizado decide si continua.
+  /// fallido, haya o no rostro. La perdida de rostro tambien cobra: es el
+  /// momento en que un suplantador puede cambiar el sujeto delante de la
+  /// camara, asi que reiniciar gratis seria el agujero.
   Future<void> _onGestureTimeout() async {
     if (!mounted || _isFinishing || _isPromptOpen) return;
-
-    if (!_faceDetectedInCurrentWindow) {
-      await _promptRetry(reason: _RetryReason.faceLost, charged: false);
-      return;
-    }
-
-    if (!widget.config.enableCooldownOnFailure) {
-      await _promptRetry(reason: _RetryReason.gestureFailed, charged: false);
-      return;
-    }
-
-    final state = await LivenessCooldownService.instance
-        .recordFailedAttempt();
-    if (!mounted || _isFinishing) return;
-    _failedAttempts = state.failedAttempts;
-
-    if (state.isInCooldown) {
-      _onDetectionCompleted(
-        failure: LivenessDetectionFailure.blocked,
-        remainingCooldown: state.remainingCooldownTime,
-      );
-      return;
-    }
-
-    await _promptRetry(reason: _RetryReason.gestureFailed, charged: true);
+    await _handleFailure(
+      _faceDetectedInCurrentWindow
+          ? _RetryReason.gestureFailed
+          : _RetryReason.faceLost,
+    );
   }
 
-  /// El backstop acota los reinicios que no consumen intento (pérdida de
-  /// rostro) para que un ciclo no pueda prolongarse indefinidamente. Si nunca
-  /// hubo rostro en el intento, no se cobra.
+  /// El backstop acota los reinicios que no cobran por otra via, para que un
+  /// ciclo no pueda prolongarse indefinidamente.
   Future<void> _onBackstopExpired() async {
     if (!mounted || _isFinishing || _isPromptOpen) return;
+    await _handleFailure(
+      _faceDetectedInAttempt
+          ? _RetryReason.attemptTimeout
+          : _RetryReason.faceLost,
+    );
+  }
 
-    if (!_faceDetectedInAttempt) {
-      await _promptRetry(reason: _RetryReason.faceLost, charged: false);
-      return;
-    }
+  /// Punto unico de cobro: registra el intento, decide entre bloqueo y aviso,
+  /// y deja que el motorizado continue o cancele.
+  Future<void> _handleFailure(_RetryReason reason) async {
+    if (!mounted || _isFinishing || _isPromptOpen) return;
 
     if (!widget.config.enableCooldownOnFailure) {
-      await _promptRetry(reason: _RetryReason.attemptTimeout, charged: false);
+      await _promptRetry(reason: reason, charged: false);
       return;
     }
 
@@ -385,7 +370,7 @@ class _LivenessDetectionScreenState extends State<LivenessDetectionView> {
       return;
     }
 
-    await _promptRetry(reason: _RetryReason.attemptTimeout, charged: true);
+    await _promptRetry(reason: reason, charged: true);
   }
 
   int get _attemptLimit => widget.config.maxFailedAttempts;
@@ -569,9 +554,7 @@ class _LivenessDetectionScreenState extends State<LivenessDetectionView> {
         if (shouldReset && !_faceLossPrompted) {
           _faceLossPrompted = true;
           _setFaceDetectedState(false);
-          unawaited(
-            _promptRetry(reason: _RetryReason.faceLost, charged: false),
-          );
+          unawaited(_handleFailure(_RetryReason.faceLost));
         }
       } else {
         _faceLossFrameCount = 0;

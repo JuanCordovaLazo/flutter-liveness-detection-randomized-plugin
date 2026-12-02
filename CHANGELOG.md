@@ -1,3 +1,17 @@
+# 1.6.0 🚀
+
+## Breaking Changes
+
+- Losing the detected face now consumes a failed attempt. Previously it restarted the cycle for free, which made hiding the face the cheapest way to force a restart and, with it, to swap the subject in front of the camera
+- The "window ended with no face detected" case now also consumes an attempt, for the same reason
+- All four failure reasons go through a single charging path, so there is no restart that skips the attempt counter while the counter is enabled
+
+## Improvements
+
+- The retry prompt for a lost face reports that the face was lost and that the attempt was consumed
+
+---
+
 # 1.5.1 🚀
 
 ## Bug Fixes
