@@ -1,6 +1,8 @@
 # Miscellaneous
 *.class
 *.log
+# Trazas de ML Kit usadas como fixtures: solo metricas de pose, sin imagenes.
+!test/fixtures/*.log
 *.pyc
 *.swp
 .DS_Store

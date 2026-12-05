@@ -17,7 +17,7 @@ class _HomeViewState extends State<HomeView> {
   List<String?> capturedImages = [];
   String? imgPath;
   int livenessScenario = 0;
-  final int totalScenarios = 14;
+  final int totalScenarios = 15;
 
   @override
   void initState() {
@@ -66,9 +66,9 @@ class _HomeViewState extends State<HomeView> {
               icon: const Icon(Icons.camera_alt_rounded),
               onPressed: () async {
                 final config = _getTestConfig();
-                final result =
-                    await FlutterLivenessDetectionRandomizedPlugin.instance
-                        .livenessDetection(context: context, config: config);
+                final result = await FlutterLivenessDetectionRandomizedPlugin
+                    .instance
+                    .livenessDetection(context: context, config: config);
                 if (mounted) {
                   setState(() {
                     imgPath = result.imagePath;
@@ -122,6 +122,8 @@ class _HomeViewState extends State<HomeView> {
         return 'Photo on lookForward, then finish with smile as the last challenge';
       case 13:
         return 'Image output constrained to 1024x1024 while preserving aspect ratio';
+      case 14:
+        return 'Motorizado app challenge, no attempt limit (reel measurement)';
       default:
         return '';
     }
@@ -409,6 +411,38 @@ class _HomeViewState extends State<HomeView> {
           takePhotoOnChallenge: LivenessDetectionStep.lookForward,
           isDarkMode: false,
           showCurrentStep: true,
+        );
+      case 14: // Mismo reto que la app motorizado, sin limite de intentos
+        // Replica LivenessCaptureHelper.captureFace() de la app: mismos gestos,
+        // ventana, gracia e intervalo. El contador va apagado para medir
+        // muchos ciclos seguidos con tool/liveness_replay/measure.sh.
+        return LivenessDetectionConfig(
+          cameraResolution: ResolutionPreset.medium,
+          imageQuality: 90,
+          maxWidth: 1024,
+          maxHeight: 1024,
+          isEnableMaxBrightness: true,
+          secondsPerGesture: 5,
+          showDurationUiText: true,
+          startWithInfoScreen: false,
+          faceLossGraceFrames: 3,
+          frameProcessingInterval: const Duration(milliseconds: 100),
+          isDarkMode: false,
+          showCurrentStep: true,
+          isEnableSnackBar: false,
+          mustShuffle: true,
+          useCustomizedLabel: true,
+          takePhotoOnChallenge: LivenessDetectionStep.lookForward,
+          customizedLabel: LivenessDetectionLabelModel(
+            blink: 'Parpadea',
+            lookDown: '',
+            lookLeft: 'Mira a la izquierda',
+            lookRight: 'Mira a la derecha',
+            lookUp: 'Mira arriba',
+            smile: 'Sonríe',
+            lookForward: 'Mira al frente',
+          ),
+          enableCooldownOnFailure: false,
         );
       default:
         return LivenessDetectionConfig();

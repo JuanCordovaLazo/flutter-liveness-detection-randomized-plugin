@@ -2,7 +2,6 @@
 import 'package:flutter_liveness_detection_randomized_plugin/index.dart';
 import 'package:flutter_liveness_detection_randomized_plugin/src/core/constants/liveness_detection_step_constant.dart';
 import 'package:flutter_liveness_detection_randomized_plugin/src/core/utils/liveness_image_resizer.dart';
-import 'package:collection/collection.dart';
 import 'package:flutter/foundation.dart';
 import 'package:screen_brightness/screen_brightness.dart';
 import 'package:image/image.dart' as img;
@@ -73,6 +72,13 @@ class _LivenessDetectionScreenState extends State<LivenessDetectionView> {
   bool _isPromptOpen = false;
   bool _faceLossPrompted = false;
   int _failedAttempts = 0;
+
+  /// Detecta gestos distintos al solicitado en el ciclo vigente. Se rearma en
+  /// cada ciclo, con los gestos de ese ciclo.
+  LivenessGestureMismatchTracker? _mismatchTracker;
+
+  /// Reloj de las trazas de debug ([LivenessTrace]).
+  final Stopwatch _traceClock = Stopwatch()..start();
   DateTime? _lastFrameProcessedAt;
 
   // Brightness Screen
@@ -265,20 +271,23 @@ class _LivenessDetectionScreenState extends State<LivenessDetectionView> {
           : ImageFormatGroup.bgra8888,
     );
 
-    _cameraController?.initialize().then((_) {
-      if (!mounted) return;
-      _cameraController?.startImageStream(_processCameraImage);
-      setState(() {});
-      // La ventana del primer gesto arranca con el preview en vivo: el tiempo
-      // de inicializacion de la camara no debe consumirla.
-      _armGestureTimer();
-    }).catchError((Object e) {
-      debugPrint('Error initializing camera: $e');
-      if (!mounted) return;
-      _onDetectionCompleted(
-        failure: LivenessDetectionFailure.cameraUnavailable,
-      );
-    });
+    _cameraController
+        ?.initialize()
+        .then((_) {
+          if (!mounted) return;
+          _cameraController?.startImageStream(_processCameraImage);
+          setState(() {});
+          // La ventana del primer gesto arranca con el preview en vivo: el tiempo
+          // de inicializacion de la camara no debe consumirla.
+          _armGestureTimer();
+        })
+        .catchError((Object e) {
+          debugPrint('Error initializing camera: $e');
+          if (!mounted) return;
+          _onDetectionCompleted(
+            failure: LivenessDetectionFailure.cameraUnavailable,
+          );
+        });
   }
 
   /// Duracion estimada de un intento completo, solo para textos de UI. No
@@ -288,6 +297,11 @@ class _LivenessDetectionScreenState extends State<LivenessDetectionView> {
       stepCount: _getStepsToUse().length,
       secondsPerGesture: widget.config.secondsPerGesture,
     );
+  }
+
+  /// Emite una linea de [LivenessTrace] solo en debug.
+  void _trace(String Function(int ms) line) {
+    if (kDebugMode) debugPrint(line(_traceClock.elapsedMilliseconds));
   }
 
   /// Rearma la ventana del gesto vigente. Se cancela y se vuelve a armar cada
@@ -318,14 +332,14 @@ class _LivenessDetectionScreenState extends State<LivenessDetectionView> {
   /// y deja que el motorizado continue o cancele.
   Future<void> _handleFailure(_RetryReason reason) async {
     if (!mounted || _isFinishing || _isPromptOpen) return;
+    _trace((ms) => LivenessTrace.cycleEnd(ms: ms, result: reason.name));
 
     if (!widget.config.enableCooldownOnFailure) {
       await _promptRetry(reason: reason);
       return;
     }
 
-    final state = await LivenessCooldownService.instance
-        .recordFailedAttempt();
+    final state = await LivenessCooldownService.instance.recordFailedAttempt();
     if (!mounted || _isFinishing) return;
     _failedAttempts = state.failedAttempts;
 
@@ -358,6 +372,8 @@ class _LivenessDetectionScreenState extends State<LivenessDetectionView> {
         return widget.config.gestureFailedMessageText;
       case _RetryReason.faceLost:
         return widget.config.faceLostMessageText;
+      case _RetryReason.gestureMismatch:
+        return widget.config.gestureMismatchMessageText;
     }
   }
 
@@ -503,6 +519,8 @@ class _LivenessDetectionScreenState extends State<LivenessDetectionView> {
     if (inputImage.metadata?.size != null &&
         inputImage.metadata?.rotation != null) {
       if (faces.isEmpty) {
+        _traceFrame(null);
+        _checkGestureMismatch(null);
         _resetLookForwardHold();
         _faceLossFrameCount++;
         final bool shouldReset =
@@ -527,8 +545,10 @@ class _LivenessDetectionScreenState extends State<LivenessDetectionView> {
           _armGestureTimer();
           _faceDetectedInCurrentWindow = true;
         }
+        _traceFrame(faces.first);
         List<LivenessDetectionStepItem> currentSteps = _getStepsToUse();
-        if (currentIndex < currentSteps.length) {
+        if (currentIndex < currentSteps.length &&
+            !_checkGestureMismatch(faces.first)) {
           _detectFace(face: faces.first, step: currentSteps[currentIndex].step);
         }
       }
@@ -538,6 +558,56 @@ class _LivenessDetectionScreenState extends State<LivenessDetectionView> {
     }
 
     _isBusy = false;
+  }
+
+  /// Alimenta el detector de gesto distinto. Si lo hubo, falla el ciclo y
+  /// devuelve `true` para que el frame no complete ningun gesto.
+  bool _checkGestureMismatch(Face? face) {
+    final tracker = _mismatchTracker;
+    if (tracker == null || _isProcessingStep || _isPromptOpen) return false;
+
+    final index = _stepsKey.currentState?.currentIndex ?? 0;
+    final steps = _getStepsToUse();
+    if (index >= steps.length) return false;
+
+    final mismatch = tracker.onFrame(
+      requested: steps[index].step,
+      face: face == null ? null : LivenessFaceMetrics.fromFace(face),
+    );
+    if (mismatch == null) return false;
+
+    debugPrint(
+      'Gesture mismatch: requested ${steps[index].step.name}, '
+      'detected ${mismatch.name}',
+    );
+    // Un solo cobro por ciclo: _handleFailure espera al registro del intento
+    // antes de abrir el aviso, y en ese lapso siguen llegando frames y la
+    // ventana puede vencer. El ciclo nuevo arma su propio tracker.
+    _mismatchTracker = null;
+    _gestureTimer?.cancel();
+    _gestureTimer = null;
+    unawaited(_handleFailure(_RetryReason.gestureMismatch));
+    return true;
+  }
+
+  void _traceFrame(Face? face) {
+    if (!kDebugMode) return;
+    final index = _stepsKey.currentState?.currentIndex ?? 0;
+    final steps = _getStepsToUse();
+    final step = index < steps.length ? steps[index].step.name : 'none';
+    _trace(
+      (ms) => LivenessTrace.frame(
+        ms: ms,
+        step: step,
+        index: index,
+        face: face != null,
+        yaw: face?.headEulerAngleY,
+        pitch: face?.headEulerAngleX,
+        smile: face?.smilingProbability,
+        leftEye: face?.leftEyeOpenProbability,
+        rightEye: face?.rightEyeOpenProbability,
+      ),
+    );
   }
 
   void _setFaceDetectedState(bool isDetected) {
@@ -560,32 +630,32 @@ class _LivenessDetectionScreenState extends State<LivenessDetectionView> {
     switch (step) {
       case LivenessDetectionStep.blink:
         _resetLookForwardHold();
-        await _handlingBlinkStep(face: face, step: step);
+        await _handlingInstantStep(face: face, step: step);
         break;
 
       case LivenessDetectionStep.lookRight:
         _resetLookForwardHold();
-        await _handlingTurnRight(face: face, step: step);
+        await _handlingInstantStep(face: face, step: step);
         break;
 
       case LivenessDetectionStep.lookLeft:
         _resetLookForwardHold();
-        await _handlingTurnLeft(face: face, step: step);
+        await _handlingInstantStep(face: face, step: step);
         break;
 
       case LivenessDetectionStep.lookUp:
         _resetLookForwardHold();
-        await _handlingLookUp(face: face, step: step);
+        await _handlingInstantStep(face: face, step: step);
         break;
 
       case LivenessDetectionStep.lookDown:
         _resetLookForwardHold();
-        await _handlingLookDown(face: face, step: step);
+        await _handlingInstantStep(face: face, step: step);
         break;
 
       case LivenessDetectionStep.smile:
         _resetLookForwardHold();
-        await _handlingSmile(face: face, step: step);
+        await _handlingInstantStep(face: face, step: step);
         break;
 
       case LivenessDetectionStep.lookForward:
@@ -596,6 +666,15 @@ class _LivenessDetectionScreenState extends State<LivenessDetectionView> {
 
   Future<void> _completeStep({required LivenessDetectionStep step}) async {
     _gestureTimer?.cancel();
+    final completedIndex = _stepsKey.currentState?.currentIndex ?? 0;
+    _mismatchTracker?.onStepCompleted(step);
+    _trace(
+      (ms) => LivenessTrace.stepDone(
+        ms: ms,
+        step: step.name,
+        index: completedIndex,
+      ),
+    );
     final bool shouldCaptureOnThisStep = _shouldCaptureOnThisStep(step);
 
     if (shouldCaptureOnThisStep) {
@@ -693,6 +772,18 @@ class _LivenessDetectionScreenState extends State<LivenessDetectionView> {
 
     final String? imgPath = imgToReturn?.path;
 
+    if (imgPath != null) {
+      _trace((ms) => LivenessTrace.cycleEnd(ms: ms, result: 'completed'));
+    }
+    _trace(
+      (ms) => LivenessTrace.exit(
+        ms: ms,
+        result: imgPath != null
+            ? 'completed'
+            : (failure ?? LivenessDetectionFailure.cancelled).name,
+      ),
+    );
+
     final LivenessDetectionResult result;
     if (imgPath != null) {
       result = LivenessDetectionResult.completed(imgPath);
@@ -762,6 +853,16 @@ class _LivenessDetectionScreenState extends State<LivenessDetectionView> {
     _shuffledSteps = LivenessChallengeFlowBuilder.buildSteps(
       config: widget.config,
       defaultSteps: stepLiveness,
+    );
+    _mismatchTracker = LivenessGestureMismatchTracker(
+      predicates: _predicates,
+      enabledSteps: [for (final item in _shuffledSteps) item.step],
+    )..startCycle();
+    _trace(
+      (ms) => LivenessTrace.cycleStart(
+        ms: ms,
+        order: [for (final item in _shuffledSteps) item.step.name],
+      ),
     );
   }
 
@@ -864,120 +965,21 @@ class _LivenessDetectionScreenState extends State<LivenessDetectionView> {
     _lookForwardHoldStartedAt = null;
   }
 
-  double _getLookForwardAlignmentThreshold() {
-    final headTurnThreshold =
-        FlutterLivenessDetectionRandomizedPlugin.instance.thresholdConfig
-                .firstWhereOrNull((p0) => p0 is LivenessThresholdHead)
-            as LivenessThresholdHead?;
-    final double rotationAngle = headTurnThreshold?.rotationAngle ?? 45.0;
+  /// Umbrales vigentes de cada gesto. Se leen en cada frame, igual que antes,
+  /// por si la configuracion de umbrales cambia.
+  LivenessGesturePredicates get _predicates =>
+      LivenessGesturePredicates.fromThresholds(
+        FlutterLivenessDetectionRandomizedPlugin.instance.thresholdConfig,
+        isIOS: Platform.isIOS,
+      );
 
-    return min(15.0, max(8.0, rotationAngle / 3));
-  }
-
-  double _getSideTurnThreshold() {
-    final headTurnThreshold =
-        FlutterLivenessDetectionRandomizedPlugin.instance.thresholdConfig
-                .firstWhereOrNull((p0) => p0 is LivenessThresholdHead)
-            as LivenessThresholdHead?;
-    final double rotationAngle = headTurnThreshold?.rotationAngle ?? 45.0;
-
-    return min(20.0, max(14.0, rotationAngle / 2.5));
-  }
-
-  Future<void> _handlingBlinkStep({
+  /// Completa [step] si el frame lo cumple. Vale para todos los gestos salvo
+  /// `lookForward`, que exige sostener la pose.
+  Future<void> _handlingInstantStep({
     required Face face,
     required LivenessDetectionStep step,
   }) async {
-    final blinkThreshold =
-        FlutterLivenessDetectionRandomizedPlugin.instance.thresholdConfig
-                .firstWhereOrNull((p0) => p0 is LivenessThresholdBlink)
-            as LivenessThresholdBlink?;
-
-    if ((face.leftEyeOpenProbability ?? 1.0) <
-            (blinkThreshold?.leftEyeProbability ?? 0.25) &&
-        (face.rightEyeOpenProbability ?? 1.0) <
-            (blinkThreshold?.rightEyeProbability ?? 0.25)) {
-      _startProcessing();
-      await _completeStep(step: step);
-    }
-  }
-
-  Future<void> _handlingTurnRight({
-    required Face face,
-    required LivenessDetectionStep step,
-  }) async {
-    final bool isTurnedRight =
-        LivenessFaceOrientationHelper.isHeadTurnedForStep(
-          step: step,
-          headEulerAngleY: face.headEulerAngleY,
-          minYawThreshold: _getSideTurnThreshold(),
-          isIOS: Platform.isIOS,
-        );
-
-    if (isTurnedRight) {
-      _startProcessing();
-      await _completeStep(step: step);
-    }
-  }
-
-  Future<void> _handlingTurnLeft({
-    required Face face,
-    required LivenessDetectionStep step,
-  }) async {
-    final bool isTurnedLeft = LivenessFaceOrientationHelper.isHeadTurnedForStep(
-      step: step,
-      headEulerAngleY: face.headEulerAngleY,
-      minYawThreshold: _getSideTurnThreshold(),
-      isIOS: Platform.isIOS,
-    );
-
-    if (isTurnedLeft) {
-      _startProcessing();
-      await _completeStep(step: step);
-    }
-  }
-
-  Future<void> _handlingLookUp({
-    required Face face,
-    required LivenessDetectionStep step,
-  }) async {
-    final headTurnThreshold =
-        FlutterLivenessDetectionRandomizedPlugin.instance.thresholdConfig
-                .firstWhereOrNull((p0) => p0 is LivenessThresholdHead)
-            as LivenessThresholdHead?;
-    if ((face.headEulerAngleX ?? 0) >
-        (headTurnThreshold?.rotationAngle ?? 20)) {
-      _startProcessing();
-      await _completeStep(step: step);
-    }
-  }
-
-  Future<void> _handlingLookDown({
-    required Face face,
-    required LivenessDetectionStep step,
-  }) async {
-    final headTurnThreshold =
-        FlutterLivenessDetectionRandomizedPlugin.instance.thresholdConfig
-                .firstWhereOrNull((p0) => p0 is LivenessThresholdHead)
-            as LivenessThresholdHead?;
-    if ((face.headEulerAngleX ?? 0) <
-        (headTurnThreshold?.rotationAngle ?? -15)) {
-      _startProcessing();
-      await _completeStep(step: step);
-    }
-  }
-
-  Future<void> _handlingSmile({
-    required Face face,
-    required LivenessDetectionStep step,
-  }) async {
-    final smileThreshold =
-        FlutterLivenessDetectionRandomizedPlugin.instance.thresholdConfig
-                .firstWhereOrNull((p0) => p0 is LivenessThresholdSmile)
-            as LivenessThresholdSmile?;
-
-    if ((face.smilingProbability ?? 0) >
-        (smileThreshold?.probability ?? 0.65)) {
+    if (_predicates.isPerformed(step, LivenessFaceMetrics.fromFace(face))) {
       _startProcessing();
       await _completeStep(step: step);
     }
@@ -988,14 +990,9 @@ class _LivenessDetectionScreenState extends State<LivenessDetectionView> {
     required LivenessDetectionStep step,
   }) async {
     final DateTime now = DateTime.now();
-    final double alignmentThreshold = _getLookForwardAlignmentThreshold();
-    final bool isFacingForward =
-        LivenessFaceOrientationHelper.isFaceAlignedForStep(
-          step: step,
-          face: face,
-          maxPitch: alignmentThreshold,
-          maxYaw: alignmentThreshold,
-        );
+    final bool isFacingForward = _predicates.isFacingForward(
+      LivenessFaceMetrics.fromFace(face),
+    );
 
     if (!isFacingForward) {
       _resetLookForwardHold();
@@ -1018,4 +1015,4 @@ class _LivenessDetectionScreenState extends State<LivenessDetectionView> {
 }
 
 /// Motivo por el que el ciclo se reinicia, para elegir el mensaje del aviso.
-enum _RetryReason { gestureFailed, faceLost }
+enum _RetryReason { gestureFailed, faceLost, gestureMismatch }

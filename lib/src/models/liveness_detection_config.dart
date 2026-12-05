@@ -64,6 +64,9 @@ class LivenessDetectionConfig {
   /// Mensaje del aviso cuando el ciclo se reinicia sin consumir intento.
   final String faceLostMessageText;
 
+  /// Mensaje del aviso cuando se detecto un gesto distinto al solicitado.
+  final String gestureMismatchMessageText;
+
   /// Texto que se agrega al aviso cuando no quedan intentos posteriores.
   final String lastAttemptHintText;
 
@@ -115,6 +118,9 @@ class LivenessDetectionConfig {
         'Make sure your face is well framed and well lit.',
     this.faceLostMessageText =
         'We lost your face. Keep it inside the frame and try again.',
+    this.gestureMismatchMessageText =
+        'A gesture other than the requested one was detected. '
+        'Perform only the gesture shown.',
     this.lastAttemptHintText = 'This is your last attempt.',
     this.retryContinueText = 'Continue',
     this.retryCancelText = 'Cancel',

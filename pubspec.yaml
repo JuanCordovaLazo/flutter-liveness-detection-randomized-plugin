@@ -1,7 +1,7 @@
 name: flutter_liveness_detection_randomized_plugin
 description: "A Flutter plugin for liveness detection with randomized challenge
   response method"
-version: 1.7.0
+version: 1.8.0
 homepage: "https://bagussubagja.github.io"
 repository: "https://github.com/bagussubagja/flutter-liveness-detection-randomized-plugin"
 

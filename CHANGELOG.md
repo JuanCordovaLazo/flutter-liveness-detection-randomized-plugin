@@ -1,3 +1,20 @@
+# 1.8.0 🚀
+
+## Breaking Changes
+
+- Performing an enabled gesture other than the requested one now fails the cycle and consumes an attempt (`gestureMismatch`). A looping video that shows every gesture used to pass any shuffled order, because only the requested gesture was ever checked
+- The different gesture uses the same thresholds that complete each gesture, and a frame that meets the requested gesture is never a mismatch
+- Safeguards for a real person: blinking and facing forward never count; every gesture completed in the cycle is excused until the face holds a neutral pose for 2 frames; a different gesture must be seen in 2 consecutive processed frames
+
+## Improvements
+
+- New `gestureMismatchMessageText` in `LivenessDetectionConfig` for the retry prompt shown on a mismatch
+- Gesture checks are pure functions (`LivenessGesturePredicates`, `LivenessGestureMismatchTracker`) tested against recorded ML Kit traces of the attack and of a real person
+- In debug builds the view logs one `LIVENESS_TRACE` line per processed frame, so traces can be captured with `adb logcat`
+- The example app adds a scenario that mirrors a production challenge configuration
+
+---
+
 # 1.7.0 🚀
 
 ## Breaking Changes
