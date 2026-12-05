@@ -1,3 +1,17 @@
+# 1.9.0 🚀
+
+## Breaking Changes
+
+- A requested head turn, look up or down, or smile now completes only when it is seen in as many consecutive processed frames as a different gesture needs to be charged. A blink still completes in one frame and facing forward keeps its hold time. On slow devices (~250 ms per frame) an accelerated gesture reel showed each pose for a single frame, enough to complete under 1.8.0 but not to be charged
+- Exclusions of completed gestures add up within a cycle and are released only after a neutral pose held for the same number of frames
+
+## Improvements
+
+- New `gestureConsecutiveFrames` in `LivenessDetectionConfig` (default 2, minimum 2). One value governs both completing and charging, so the two can never drift apart; values below 2 assert in debug and are raised to 2 in release
+- Recorded traces of the attack on a second phone and more cycles of a real person on a physical device are added as test fixtures
+
+---
+
 # 1.8.0 🚀
 
 ## Breaking Changes

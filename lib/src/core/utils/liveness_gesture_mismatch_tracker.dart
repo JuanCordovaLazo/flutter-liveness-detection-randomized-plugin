@@ -1,6 +1,7 @@
 import 'package:flutter_liveness_detection_randomized_plugin/index.dart';
 
-/// Decide, frame a frame, si se hizo un gesto distinto al solicitado.
+/// Decide, frame a frame, si se hizo un gesto distinto al solicitado y si el
+/// solicitado se sostuvo lo suficiente para completarse.
 ///
 /// Un reel que recorre todos los gestos en bucle cumple cualquier orden si solo
 /// se mira el gesto pedido. Este tracker hace que mostrar otro gesto antes del
@@ -18,12 +19,24 @@ import 'package:flutter_liveness_detection_randomized_plugin/index.dart';
 ///
 /// Si el frame cumple el gesto solicitado, no hay gesto distinto: completar
 /// tiene prioridad.
+///
+/// Completar exige la misma cantidad de frames seguidos que cobrar un gesto
+/// distinto ([isRequestedHeld]). Si completar bastara con un frame, un video
+/// acelerado cuyas poses duran un frame procesado completaria cada gesto sin
+/// que ninguna pose ajena llegara a contar. Con la misma exigencia, las poses
+/// que alcanzan para completar alcanzan tambien para delatar las ajenas, sea
+/// cual sea la cadencia de frames del dispositivo. El parpadeo es la
+/// excepcion: dura un frame y nunca cuenta como gesto distinto.
 class LivenessGestureMismatchTracker {
   LivenessGestureMismatchTracker({
     required this.predicates,
     required Iterable<LivenessDetectionStep> enabledSteps,
-    this.requiredConsecutiveFrames = 2,
-  }) : _candidates = enabledSteps
+    this.requiredConsecutiveFrames = defaultConsecutiveFrames,
+  }) : assert(
+         requiredConsecutiveFrames >= minConsecutiveFrames,
+         'requiredConsecutiveFrames must be at least $minConsecutiveFrames',
+       ),
+       _candidates = enabledSteps
            .where(
              (s) =>
                  s != LivenessDetectionStep.blink &&
@@ -31,7 +44,19 @@ class LivenessGestureMismatchTracker {
            )
            .toSet();
 
+  /// Frames seguidos por defecto para completar el gesto pedido y para cobrar
+  /// uno distinto.
+  static const int defaultConsecutiveFrames = 2;
+
+  /// Minimo admitido. Con un frame, el ruido de un frame suelto cobraria
+  /// intentos a una persona real.
+  static const int minConsecutiveFrames = 2;
+
   final LivenessGesturePredicates predicates;
+
+  /// Frames procesados seguidos que exigen completar el gesto pedido y cobrar
+  /// uno distinto. Es un solo valor para los dos a proposito: si difirieran,
+  /// un video con poses de la duracion intermedia completaria sin ser cobrado.
   final int requiredConsecutiveFrames;
   final Set<LivenessDetectionStep> _candidates;
 
@@ -39,6 +64,21 @@ class LivenessGestureMismatchTracker {
   LivenessDetectionStep? _streakStep;
   int _neutralCount = 0;
   int _streakCount = 0;
+  LivenessDetectionStep? _heldStep;
+  int _heldCount = 0;
+
+  /// `true` si el gesto solicitado en el ultimo frame se cumplio en los frames
+  /// seguidos que exige completarlo: uno para el parpadeo,
+  /// [requiredConsecutiveFrames] para los demas. `lookForward` se completa
+  /// por tiempo sostenido fuera de este tracker.
+  bool get isRequestedHeld {
+    final step = _heldStep;
+    if (step == null) return false;
+    final required = step == LivenessDetectionStep.blink
+        ? 1
+        : requiredConsecutiveFrames;
+    return _heldCount >= required;
+  }
 
   /// Gestos excluidos hasta la proxima pose neutra.
   Set<LivenessDetectionStep> get excluded => Set.unmodifiable(_excluded);
@@ -48,6 +88,7 @@ class LivenessGestureMismatchTracker {
     _excluded.clear();
     _neutralCount = 0;
     _resetStreak();
+    _resetHeld();
   }
 
   /// El gesto [completed] se cumplio y empieza el siguiente.
@@ -55,6 +96,7 @@ class LivenessGestureMismatchTracker {
     _excluded.add(completed);
     _neutralCount = 0;
     _resetStreak();
+    _resetHeld();
   }
 
   /// Evalua un frame mientras se espera [requested]. [face] es `null` si el
@@ -66,6 +108,7 @@ class LivenessGestureMismatchTracker {
     if (face == null) {
       _neutralCount = 0;
       _resetStreak();
+      _resetHeld();
       return null;
     }
 
@@ -75,9 +118,12 @@ class LivenessGestureMismatchTracker {
     }
 
     if (predicates.isPerformed(requested, face)) {
+      _heldCount = _heldStep == requested ? _heldCount + 1 : 1;
+      _heldStep = requested;
       _resetStreak();
       return null;
     }
+    _resetHeld();
 
     final performed = _candidates
         .where(
@@ -108,6 +154,11 @@ class LivenessGestureMismatchTracker {
       return detected;
     }
     return null;
+  }
+
+  void _resetHeld() {
+    _heldStep = null;
+    _heldCount = 0;
   }
 
   void _resetStreak() {

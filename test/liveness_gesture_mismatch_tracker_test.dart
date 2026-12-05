@@ -287,6 +287,114 @@ void main() {
     });
   });
 
+  group('requested gesture held', () {
+    test('one frame of the requested turn does not complete it', () {
+      final tracker = _tracker();
+      tracker.onFrame(requested: LivenessDetectionStep.lookLeft, face: _left);
+      expect(tracker.isRequestedHeld, isFalse);
+    });
+
+    test('two consecutive frames of the requested turn complete it', () {
+      final tracker = _tracker();
+      tracker.onFrame(requested: LivenessDetectionStep.lookLeft, face: _left);
+      tracker.onFrame(requested: LivenessDetectionStep.lookLeft, face: _left);
+      expect(tracker.isRequestedHeld, isTrue);
+    });
+
+    test('a frame that breaks the pose restarts the count', () {
+      final tracker = _tracker();
+      for (final face in [_left, _neutral, _left]) {
+        tracker.onFrame(requested: LivenessDetectionStep.lookLeft, face: face);
+      }
+      expect(tracker.isRequestedHeld, isFalse);
+    });
+
+    test('a frame without a face restarts the count', () {
+      final tracker = _tracker();
+      for (final face in [_left, null, _left]) {
+        tracker.onFrame(requested: LivenessDetectionStep.lookLeft, face: face);
+      }
+      expect(tracker.isRequestedHeld, isFalse);
+    });
+
+    test('a blink completes in one frame', () {
+      final tracker = _tracker();
+      tracker.onFrame(requested: LivenessDetectionStep.blink, face: _blink);
+      expect(tracker.isRequestedHeld, isTrue);
+    });
+
+    test('completing a step restarts the count for the next one', () {
+      final tracker = _tracker();
+      tracker.onFrame(requested: LivenessDetectionStep.smile, face: _smile);
+      tracker.onFrame(requested: LivenessDetectionStep.smile, face: _smile);
+      tracker.onStepCompleted(LivenessDetectionStep.smile);
+      expect(tracker.isRequestedHeld, isFalse);
+      tracker.onFrame(requested: LivenessDetectionStep.lookUp, face: _up);
+      expect(tracker.isRequestedHeld, isFalse);
+    });
+
+    // El ataque: un video acelerado cuyas poses duran un frame procesado
+    // recorre los gestos. Ninguno se completa y ninguno se cobra.
+    test('one-frame poses neither complete nor charge', () {
+      final tracker = _tracker();
+      for (final face in [_up, _neutral, _left, _right, _smile, _neutral]) {
+        expect(
+          tracker.onFrame(
+            requested: LivenessDetectionStep.lookLeft,
+            face: face,
+          ),
+          isNull,
+        );
+        expect(tracker.isRequestedHeld, isFalse);
+      }
+    });
+  });
+
+  group('configured frames', () {
+    LivenessGestureMismatchTracker tracker3() => LivenessGestureMismatchTracker(
+      predicates: const LivenessGesturePredicates(isIOS: false),
+      enabledSteps: _enabled,
+      requiredConsecutiveFrames: 3,
+    )..startCycle();
+
+    test('one frame is rejected', () {
+      expect(
+        () => LivenessGestureMismatchTracker(
+          predicates: const LivenessGesturePredicates(isIOS: false),
+          enabledSteps: _enabled,
+          requiredConsecutiveFrames: 1,
+        ),
+        throwsA(isA<AssertionError>()),
+      );
+    });
+
+    test('three frames are needed to complete the requested gesture', () {
+      final tracker = tracker3();
+      tracker.onFrame(requested: LivenessDetectionStep.lookLeft, face: _left);
+      tracker.onFrame(requested: LivenessDetectionStep.lookLeft, face: _left);
+      expect(tracker.isRequestedHeld, isFalse);
+      tracker.onFrame(requested: LivenessDetectionStep.lookLeft, face: _left);
+      expect(tracker.isRequestedHeld, isTrue);
+    });
+
+    test('three frames are needed to charge a different gesture', () {
+      expect(
+        _feed(tracker3(), LivenessDetectionStep.smile, [_left, _left]),
+        isNull,
+      );
+      expect(
+        _feed(tracker3(), LivenessDetectionStep.smile, [_left, _left, _left]),
+        LivenessDetectionStep.lookLeft,
+      );
+    });
+
+    test('a blink still completes in one frame', () {
+      final tracker = tracker3();
+      tracker.onFrame(requested: LivenessDetectionStep.blink, face: _blink);
+      expect(tracker.isRequestedHeld, isTrue);
+    });
+  });
+
   group('debounce', () {
     test('a single-frame detection does not count', () {
       expect(

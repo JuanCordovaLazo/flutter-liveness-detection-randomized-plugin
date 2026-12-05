@@ -32,9 +32,11 @@ List<TraceFrame> loadTraceFrames(String path) {
 enum SimulatedOutcome { completed, timeout, mismatch, exhausted }
 
 /// Recorre [frames] desde [start] pidiendo los gestos de [order] con las
-/// reglas de la vista: un frame que cumple el gesto lo completa,
-/// `lookForward` exige sostener la pose, cada gesto tiene [window] y, si hay
-/// [tracker], un gesto distinto falla el ciclo.
+/// reglas de la vista: `lookForward` exige sostener la pose, cada gesto tiene
+/// [window] y, si hay [tracker], un gesto distinto falla el ciclo y completar
+/// exige lo mismo que en la vista ([LivenessGestureMismatchTracker.isRequestedHeld]).
+/// Sin [tracker] se simula el comportamiento previo: un frame que cumple el
+/// gesto lo completa.
 SimulatedOutcome simulateCycle({
   required List<TraceFrame> frames,
   required int start,
@@ -76,6 +78,8 @@ SimulatedOutcome simulateCycle({
       } else {
         holdStart = null;
       }
+    } else if (tracker != null) {
+      done = tracker.isRequestedHeld;
     } else {
       done = predicates.isPerformed(requested, face);
     }

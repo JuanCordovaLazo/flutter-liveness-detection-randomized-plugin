@@ -1,5 +1,6 @@
 import 'package:camera/camera.dart';
 import 'package:flutter_liveness_detection_randomized_plugin/src/core/enums/liveness_detection_step.dart';
+import 'package:flutter_liveness_detection_randomized_plugin/src/core/utils/liveness_gesture_mismatch_tracker.dart';
 import 'package:flutter_liveness_detection_randomized_plugin/src/models/liveness_detection_label_model.dart';
 
 class LivenessDetectionConfig {
@@ -75,6 +76,14 @@ class LivenessDetectionConfig {
   final int faceLossGraceFrames;
   final Duration frameProcessingInterval;
 
+  /// Frames procesados seguidos en que debe verse un gesto, tanto para
+  /// completar el solicitado como para cobrar uno distinto (el parpadeo se
+  /// completa siempre en uno). Minimo
+  /// [LivenessGestureMismatchTracker.minConsecutiveFrames]: un valor menor se
+  /// eleva a ese minimo. Subirlo exige sostener mas los gestos; en un
+  /// dispositivo que procesa un frame cada 250 ms, 2 frames son ~250-500 ms.
+  final int gestureConsecutiveFrames;
+
   LivenessDetectionConfig({
     this.startWithInfoScreen = false,
     @Deprecated(
@@ -126,6 +135,8 @@ class LivenessDetectionConfig {
     this.retryCancelText = 'Cancel',
     this.faceLossGraceFrames = 3,
     this.frameProcessingInterval = const Duration(milliseconds: 100),
+    this.gestureConsecutiveFrames =
+        LivenessGestureMismatchTracker.defaultConsecutiveFrames,
   }) : assert(
          !useCustomizedLabel || customizedLabel != null,
          'customizedLabel must not be null when useCustomizedLabel is true',
@@ -141,5 +152,19 @@ class LivenessDetectionConfig {
        assert(
          secondsPerGesture > 0,
          'secondsPerGesture must be greater than 0',
+       ),
+       assert(
+         gestureConsecutiveFrames >=
+             LivenessGestureMismatchTracker.minConsecutiveFrames,
+         'gestureConsecutiveFrames must be at least '
+         '${LivenessGestureMismatchTracker.minConsecutiveFrames}',
        );
+
+  /// [gestureConsecutiveFrames] con el minimo aplicado. Los `assert` no corren
+  /// en release: este es el valor que usa la vista.
+  int get effectiveGestureConsecutiveFrames =>
+      gestureConsecutiveFrames <
+          LivenessGestureMismatchTracker.minConsecutiveFrames
+      ? LivenessGestureMismatchTracker.minConsecutiveFrames
+      : gestureConsecutiveFrames;
 }

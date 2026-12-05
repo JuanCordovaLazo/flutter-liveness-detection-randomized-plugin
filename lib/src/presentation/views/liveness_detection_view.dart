@@ -630,32 +630,32 @@ class _LivenessDetectionScreenState extends State<LivenessDetectionView> {
     switch (step) {
       case LivenessDetectionStep.blink:
         _resetLookForwardHold();
-        await _handlingInstantStep(face: face, step: step);
+        await _handlingInstantStep(step: step);
         break;
 
       case LivenessDetectionStep.lookRight:
         _resetLookForwardHold();
-        await _handlingInstantStep(face: face, step: step);
+        await _handlingInstantStep(step: step);
         break;
 
       case LivenessDetectionStep.lookLeft:
         _resetLookForwardHold();
-        await _handlingInstantStep(face: face, step: step);
+        await _handlingInstantStep(step: step);
         break;
 
       case LivenessDetectionStep.lookUp:
         _resetLookForwardHold();
-        await _handlingInstantStep(face: face, step: step);
+        await _handlingInstantStep(step: step);
         break;
 
       case LivenessDetectionStep.lookDown:
         _resetLookForwardHold();
-        await _handlingInstantStep(face: face, step: step);
+        await _handlingInstantStep(step: step);
         break;
 
       case LivenessDetectionStep.smile:
         _resetLookForwardHold();
-        await _handlingInstantStep(face: face, step: step);
+        await _handlingInstantStep(step: step);
         break;
 
       case LivenessDetectionStep.lookForward:
@@ -857,6 +857,8 @@ class _LivenessDetectionScreenState extends State<LivenessDetectionView> {
     _mismatchTracker = LivenessGestureMismatchTracker(
       predicates: _predicates,
       enabledSteps: [for (final item in _shuffledSteps) item.step],
+      requiredConsecutiveFrames:
+          widget.config.effectiveGestureConsecutiveFrames,
     )..startCycle();
     _trace(
       (ms) => LivenessTrace.cycleStart(
@@ -973,13 +975,14 @@ class _LivenessDetectionScreenState extends State<LivenessDetectionView> {
         isIOS: Platform.isIOS,
       );
 
-  /// Completa [step] si el frame lo cumple. Vale para todos los gestos salvo
-  /// `lookForward`, que exige sostener la pose.
+  /// Completa [step] cuando el tracker lo vio sostenido en los frames que
+  /// exige (ya alimentado con este frame en [_checkGestureMismatch]). Vale para
+  /// todos los gestos salvo `lookForward`, que exige sostener la pose por
+  /// tiempo.
   Future<void> _handlingInstantStep({
-    required Face face,
     required LivenessDetectionStep step,
   }) async {
-    if (_predicates.isPerformed(step, LivenessFaceMetrics.fromFace(face))) {
+    if (_mismatchTracker?.isRequestedHeld ?? false) {
       _startProcessing();
       await _completeStep(step: step);
     }
